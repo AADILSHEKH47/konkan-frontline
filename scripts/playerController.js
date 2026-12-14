@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createCharacterMesh } from '../prefabs/characterPrefab.js';
 import { spawnTracer } from '../prefabs/weaponPrefab.js';
-import { MEDICAL_ITEMS, worldToGrid } from './constants.js';
+import { CHARACTERS, MEDICAL_ITEMS, worldToGrid } from './constants.js';
 import { gameState } from './gameState.js';
 import { audioManager } from './audio.js';
 import { moveWithCollisions, raycastColliders } from './collision.js';
@@ -77,12 +77,14 @@ export class PlayerController {
       this.scene.remove(this.rig.root);
     }
     const charDef = gameState.selectedCharacter;
+    const variantIndex = Math.max(0, CHARACTERS.findIndex((c) => c.id === charDef.id));
     this.rig = createCharacterMesh({
       primaryColor: charDef.primaryColor,
       secondaryColor: charDef.secondaryColor,
       visorColor: charDef.visorColor,
       weaponId: gameState.activeWeaponSlot.id,
-      isBot: false
+      isBot: false,
+      variantIndex
     });
     this.rig.root.position.copy(this.position);
     this.scene.add(this.rig.root);

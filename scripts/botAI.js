@@ -7,8 +7,16 @@ import { audioManager } from './audio.js';
 import { moveWithCollisions, raycastColliders } from './collision.js';
 
 const BOT_NAMES = [
-  'Rohan-01', 'Kabir-02', 'Neha-03', 'Vikram-04', 'Zoya-05',
-  'Dev-06', 'Asha-07', 'Kiran-08', 'Samar-09', 'Isha-10'
+  'Aarav_FF', 'Rohan_OP', 'Neha_Sniper', 'Vikram_Pro', 'Zoya_99',
+  'Dev_Clutch', 'Asha_MVP', 'Kiran_X', 'Samar_47', 'Isha_King'
+];
+
+const BOT_OUTFITS = [
+  { primary: 0xc0392b, secondary: 0x1e293b, accent: 0xfacc15 },
+  { primary: 0x2563eb, secondary: 0x0f172a, accent: 0x38bdf8 },
+  { primary: 0x16a34a, secondary: 0x1e293b, accent: 0xfbbf24 },
+  { primary: 0x9333ea, secondary: 0x1f2937, accent: 0xf472b6 },
+  { primary: 0xea580c, secondary: 0x27272a, accent: 0xfef08a }
 ];
 
 const BOT_WEAPONS = ['vayu', 'bijli', 'gada', 'chakra'];
@@ -52,12 +60,14 @@ export class BotManager {
       const weaponId = BOT_WEAPONS[i % BOT_WEAPONS.length];
       const y = this.mapScene.getHeightAt(pt.x, pt.z);
 
+      const outfit = BOT_OUTFITS[i % BOT_OUTFITS.length];
       const rig = createCharacterMesh({
-        primaryColor: 0x5c6773,
-        secondaryColor: 0x262c33,
-        visorColor: 0xff5a4e,
+        primaryColor: outfit.primary,
+        secondaryColor: outfit.secondary,
+        visorColor: outfit.accent,
         weaponId,
-        isBot: true
+        isBot: true,
+        variantIndex: i
       });
       rig.root.position.set(pt.x, y, pt.z);
       this.scene.add(rig.root);
@@ -70,6 +80,9 @@ export class BotManager {
         hp: 100,
         alive: true,
         pos: new THREE.Vector3(pt.x, y, pt.z),
+        velY: 0,
+        stance: 'stand',
+        actionTimer: 1.5 + Math.random() * 2,
         yaw: Math.random() * Math.PI * 2,
         strafeDir: Math.random() > 0.5 ? 1 : -1,
         strafeTimer: 1.5,
@@ -209,21 +222,38 @@ export class BotManager {
         const toTarget = new THREE.Vector3().subVectors(targetPos, bot.pos);
         bot.yaw = Math.atan2(-toTarget.x, -toTarget.z);
 
+        // Dynamic human combat actions (occasional strafe jump or crouch peek)
+        bot.actionTimer -= dt;
+        if (bot.actionTimer <= 0) {
+          bot.actionTimer = 1.4 + Math.random() * 2.2;
+          const r = Math.random();
+          if (r < 0.28 && bot.velY === 0) {
+            bot.velY = 6.5;
+            bot.stance = 'stand';
+          } else if (r < 0.55) {
+            bot.stance = 'crouch';
+          } else {
+            bot.stance = 'stand';
+          }
+        }
+
         // Strafe & maintain comfortable combat distance (~18m)
         const forwardX = -Math.sin(bot.yaw);
         const forwardZ = -Math.cos(bot.yaw);
         const rightX = Math.cos(bot.yaw);
         const rightZ = -Math.sin(bot.yaw);
 
-        const approach = nearestDist > 26 ? 0.7 : nearestDist < 12 ? -0.5 : 0;
-        moveX = (forwardX * approach + rightX * bot.strafeDir * 0.7) * speed;
-        moveZ = (forwardZ * approach + rightZ * bot.strafeDir * 0.7) * speed;
+        const combatSpeed = bot.stance === 'crouch' ? 3.2 : 5.4;
+        const approach = nearestDist > 26 ? 0.75 : nearestDist < 12 ? -0.5 : 0;
+        moveX = (forwardX * approach + rightX * bot.strafeDir * 0.8) * combatSpeed;
+        moveZ = (forwardZ * approach + rightZ * bot.strafeDir * 0.8) * combatSpeed;
 
         // Fire burst at target
         if (bot.fireCooldown <= 0) {
           this._fireAtTarget(bot, targetEntity, targetPos, player, tracers);
         }
       } else {
+        bot.stance = 'stand';
         // If outside safe zone, sprint back toward safe zone center
         const z = gameState.zone;
         const distFromZone = Math.hypot(bot.pos.x - z.centerX, bot.pos.z - z.centerZ);
@@ -262,14 +292,21 @@ export class BotManager {
         this.mapScene.colliders,
         (x, z) => this.mapScene.getHeightAt(x, z)
       );
-      bot.pos.y = groundY;
+
+      bot.velY -= 21 * dt;
+      bot.pos.y += bot.velY * dt;
+      if (bot.pos.y <= groundY) {
+        bot.pos.y = groundY;
+        bot.velY = 0;
+      }
+
       bot.rig.root.position.copy(bot.pos);
       bot.rig.root.rotation.y = bot.yaw + Math.PI;
       bot.rig.updatePose(dt, {
         speed: Math.hypot(moveX, moveZ),
-        stance: 'stand',
+        stance: bot.stance || 'stand',
         aimPitch: 0,
-        isMoving: Math.hypot(moveX, moveZ) > 0.4
+        isMoving: Math.hypot(moveX, moveZ) > 0.4 && bot.velY === 0
       });
     }
   }

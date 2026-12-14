@@ -60,12 +60,14 @@ export class RemotePlayerManager {
     let rp = this.players.get(data.id);
     if (!rp) {
       const charDef = CHARACTERS.find((c) => c.id === data.charId) || CHARACTERS[1];
+      const variantIndex = Math.max(0, CHARACTERS.findIndex((c) => c.id === charDef.id));
       const rig = createCharacterMesh({
         primaryColor: charDef.primaryColor,
         secondaryColor: charDef.secondaryColor,
         visorColor: charDef.visorColor,
         weaponId: data.weaponId || 'vayu',
-        isBot: false
+        isBot: false,
+        variantIndex
       });
       rig.root.position.set(data.x || 60, data.y || 2, data.z || -60);
       this.scene.add(rig.root);
