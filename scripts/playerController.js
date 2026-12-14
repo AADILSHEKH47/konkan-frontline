@@ -21,7 +21,9 @@ export class PlayerController {
     onFirePing,
     onDamaged,
     onShootEvent,
-    onHitRemotePlayer
+    onHitRemotePlayer,
+    onImpactBurst,
+    onThrowGrenade
   }) {
     this.scene = scene;
     this.camera = camera;
@@ -33,6 +35,9 @@ export class PlayerController {
     this.onDamaged = onDamaged;
     this.onShootEvent = onShootEvent;
     this.onHitRemotePlayer = onHitRemotePlayer;
+    this.onImpactBurst = onImpactBurst;
+    this.onThrowGrenade = onThrowGrenade;
+    this.shakeAmount = 0;
 
     this.position = new THREE.Vector3(60, 3, 28);
     this.velocityY = 0;
@@ -272,6 +277,9 @@ export class PlayerController {
     if (this.input.abilityQueued) {
       this.triggerAbility();
     }
+    if (this.input.grenadeQueued) {
+      this._throwGrenade();
+    }
 
     const sw = this.input.switchWeaponQueued;
     if (sw) {
@@ -328,11 +336,30 @@ export class PlayerController {
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
 
+    const wantsSprint =
+      this.input.isSprinting() &&
+      move.y > 0.25 &&
+      gameState.stance === 'stand' &&
+      !gameState.scoped &&
+      !gameState.healing;
+    gameState.sprinting = wantsSprint;
+
     let stanceSpeed =
-      gameState.stance === 'prone' ? 2.5 : gameState.stance === 'crouch' ? 4.8 : gameState.scoped ? 4.8 : 8.0;
+      gameState.stance === 'prone'
+        ? 2.5
+        : gameState.stance === 'crouch'
+        ? 4.8
+        : gameState.scoped
+        ? 4.8
+        : wantsSprint
+        ? 10.4
+        : 7.8;
 
     if (gameState.healing) stanceSpeed *= 0.45;
-    if (gameState.surgeActiveTimer > 0) stanceSpeed *= 1.45;
+    if (gameState.surgeActiveTimer > 0) stanceSpeed *= 1.4;
+
+    const targetBloom = wantsSprint ? 10 : move.magnitude > 0.1 ? 5 : gameState.stance === 'crouch' ? -2 : 0;
+    gameState.crosshairBloom = THREE.MathUtils.lerp(gameState.crosshairBloom, targetBloom, dampFactor(12, dt));
 
     const targetVelX = (forwardX * move.y + rightX * move.x) * stanceSpeed;
     const targetVelZ = (forwardZ * move.y + rightZ * move.x) * stanceSpeed;
@@ -473,6 +500,8 @@ export class PlayerController {
       0.14,
       this.recoilPitch + (def.id === 'trishul' ? 0.055 : 0.012) * recoilScale
     );
+    this.shakeAmount = Math.min(0.14, this.shakeAmount + (def.id === 'trishul' || def.id === 'gada' ? 0.09 : 0.028));
+    gameState.crosshairBloom = Math.min(18, gameState.crosshairBloom + (def.id === 'trishul' ? 12 : 4));
     this.rig.triggerMuzzleFlash();
     audioManager.playGunshot(def.id, 0.36);
     if (this.onFirePing) this.onFirePing(this.position.x, this.position.z);
@@ -520,17 +549,23 @@ export class PlayerController {
           const killed = botManager.damageBot(chosen.bot, dmg, myName, def.name);
           audioManager.playHitMarker(killed);
           if (this.onHitTarget) this.onHitTarget(killed);
+          if (killed) this._registerKillBanner(isHeadshot);
         } else if (hitKind === 'remote') {
           const wouldKill = chosen.player.hp - dmg <= 0;
           audioManager.playHitMarker(wouldKill);
           if (this.onHitTarget) this.onHitTarget(wouldKill);
+          if (wouldKill) this._registerKillBanner(isHeadshot);
           if (this.onHitRemotePlayer) {
             this.onHitRemotePlayer(chosen.player.id, dmg, isHeadshot, def.name);
           }
         }
+        if (this.onImpactBurst) this.onImpactBurst(endPoint, isHeadshot ? 0xff4d4d : 0xffd166, 0.55);
         if (this.onDamageNumber) this.onDamageNumber(endPoint, dmg, isHeadshot);
       } else {
         endPoint = ray.origin.clone().addScaledVector(ray.dir, maxCheckDist);
+        if (wallDist !== null && this.onImpactBurst) {
+          this.onImpactBurst(endPoint, 0xffe4a0, 0.35);
+        }
       }
 
       lastEndPoint = endPoint;
@@ -562,7 +597,7 @@ export class PlayerController {
     // Hide character rig when looking through optical sniper/4x+ lens so helmet never blocks view
     this.rig.root.visible = this.alive && !isSniperLens;
 
-    const targetFov = gameState.scoped ? scopePreset.fov : 66;
+    const targetFov = gameState.scoped ? scopePreset.fov : gameState.sprinting ? 71 : 66;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, dampFactor(16, dt));
       this.camera.updateProjectionMatrix();
@@ -629,6 +664,42 @@ export class PlayerController {
     }
 
     this.camera.position.copy(this.smoothCamPos);
+    if (this.shakeAmount > 0.001) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shakeAmount;
+      this.camera.position.y += (Math.random() - 0.5) * this.shakeAmount;
+      this.shakeAmount = THREE.MathUtils.lerp(this.shakeAmount, 0, dampFactor(18, dt));
+    }
     this.camera.lookAt(this.smoothLookTarget);
+  }
+
+  _registerKillBanner(isHeadshot) {
+    const now = performance.now();
+    if (now - gameState.lastKillTime < 9000) {
+      gameState.killStreak += 1;
+    } else {
+      gameState.killStreak = 1;
+    }
+    gameState.lastKillTime = now;
+
+    const labels = ['', 'ELIMINATED!', 'DOUBLE KILL!', 'TRIPLE KILL!', 'MEGA KILL!', 'UNSTOPPABLE!'];
+    const title = labels[Math.min(labels.length - 1, gameState.killStreak)] || 'UNSTOPPABLE!';
+    gameState.banner = {
+      title,
+      sub: isHeadshot ? 'HEADSHOT BONUS' : `${gameState.kills} TOTAL KILLS`,
+      color: isHeadshot ? '#ff4d4d' : '#ffb347',
+      ttl: 2.1
+    };
+    audioManager.playKillBanner();
+    gameState.emit('hud');
+  }
+
+  _throwGrenade() {
+    if (!this.alive || gameState.grenades <= 0 || !this.onThrowGrenade) return;
+    gameState.grenades -= 1;
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+    const startPos = this.position.clone().add(new THREE.Vector3(0, 1.55, 0)).addScaledVector(dir, 0.6);
+    const velocity = dir.multiplyScalar(18).add(new THREE.Vector3(0, 6.2, 0));
+    this.onThrowGrenade(startPos, velocity);
+    gameState.emit('hud');
   }
 }

@@ -35,16 +35,16 @@ export class BotManager {
     // First 3 bots spawn near Central Bridge / Industrial approach for immediate prototype combat;
     // remaining bots spawn across the 8 named Konkan Frontline zones.
     const spawnCoords = [
-      { x: 60, z: -55 },   // On Central Bridge (E4)
-      { x: 54, z: -120 },  // North side of Central Bridge
-      { x: 95, z: 75 },    // Industrial Plant north edge
-      { x: 285, z: -275 }, // Port City
-      { x: 375, z: 110 },  // Airfield
-      { x: -175, z: 295 }, // Mountain Base
-      { x: -295, z: 235 }, // Jungle Ruins
-      { x: -20, z: -340 }, // Fishing Village
-      { x: -355, z: -180 },// Desert Outpost
-      { x: 140, z: -25 }   // East riverbank
+      { x: 60, z: -22 },   // On Central Bridge south end
+      { x: 60, z: -85 },   // On Central Bridge north end
+      { x: 92, z: 20 },    // East riverbank approach
+      { x: 24, z: -18 },   // West riverbank approach
+      { x: 105, z: 75 },   // Industrial Plant north edge
+      { x: 140, z: -90 },  // East riverbend
+      { x: 220, z: -180 }, // Port City approach
+      { x: 240, z: 100 },  // Airfield approach
+      { x: -110, z: 140 }, // Southern Ridge
+      { x: -140, z: -120 } // Western Road
     ];
 
     for (let i = 0; i < count; i++) {
@@ -224,21 +224,32 @@ export class BotManager {
           this._fireAtTarget(bot, targetEntity, targetPos, player, tracers);
         }
       } else {
-        // Patrol toward waypoint (slowly drifting inward toward Central Bridge over time)
+        // If outside safe zone, sprint back toward safe zone center
+        const z = gameState.zone;
+        const distFromZone = Math.hypot(bot.pos.x - z.centerX, bot.pos.z - z.centerZ);
+        if (distFromZone > z.radius - 10) {
+          bot.waypoint.set(
+            z.centerX + (Math.random() - 0.5) * Math.max(20, z.radius * 0.4),
+            0,
+            z.centerZ + (Math.random() - 0.5) * Math.max(20, z.radius * 0.4)
+          );
+          speed = 6.2;
+        }
+
+        // Patrol toward waypoint (slowly drifting inward toward Safe Zone)
         const dx = bot.waypoint.x - bot.pos.x;
         const dz = bot.waypoint.z - bot.pos.z;
         const dist = Math.hypot(dx, dz);
         if (dist < 4) {
-          // Pick new waypoint drifting closer to Central Bridge (60, -60)
           bot.waypoint.set(
-            THREE.MathUtils.lerp(bot.pos.x, 60, 0.35) + (Math.random() - 0.5) * 80,
+            THREE.MathUtils.lerp(bot.pos.x, z.centerX, 0.45) + (Math.random() - 0.5) * 65,
             0,
-            THREE.MathUtils.lerp(bot.pos.z, -60, 0.35) + (Math.random() - 0.5) * 80
+            THREE.MathUtils.lerp(bot.pos.z, z.centerZ, 0.45) + (Math.random() - 0.5) * 65
           );
         } else {
           bot.yaw = Math.atan2(-dx, -dz);
-          moveX = (dx / dist) * speed * 0.8;
-          moveZ = (dz / dist) * speed * 0.8;
+          moveX = (dx / dist) * speed * 0.85;
+          moveZ = (dz / dist) * speed * 0.85;
         }
       }
 

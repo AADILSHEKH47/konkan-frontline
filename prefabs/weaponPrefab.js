@@ -102,3 +102,66 @@ export function spawnTracer(scene, start, end, color = 0xffd166) {
     }
   };
 }
+
+/**
+ * Create a quick expanding hit spark / impact sphere.
+ */
+export function spawnImpactBurst(scene, pos, color = 0xffb347, maxScale = 0.45) {
+  const geom = new THREE.SphereGeometry(0.18, 6, 6);
+  const mat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.9
+  });
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.position.copy(pos);
+  scene.add(mesh);
+  return {
+    mesh,
+    life: 0.16,
+    maxLife: 0.16,
+    update(dt) {
+      this.life -= dt;
+      const p = 1 - Math.max(0, this.life / this.maxLife);
+      const s = 1 + p * (maxScale / 0.18);
+      mesh.scale.setScalar(s);
+      mat.opacity = 0.9 * (1 - p);
+    },
+    dispose() {
+      scene.remove(mesh);
+      geom.dispose();
+      mat.dispose();
+    }
+  };
+}
+
+/**
+ * Expanding fireball explosion for Frag Grenades.
+ */
+export function spawnExplosionEffect(scene, pos) {
+  const geom = new THREE.SphereGeometry(0.8, 12, 10);
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xff6b2b,
+    transparent: true,
+    opacity: 0.88
+  });
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.position.copy(pos);
+  scene.add(mesh);
+  return {
+    mesh,
+    life: 0.42,
+    maxLife: 0.42,
+    update(dt) {
+      this.life -= dt;
+      const p = 1 - Math.max(0, this.life / this.maxLife);
+      mesh.scale.setScalar(1 + p * 7.5);
+      mat.opacity = 0.88 * (1 - p);
+    },
+    dispose() {
+      scene.remove(mesh);
+      geom.dispose();
+      mat.dispose();
+    }
+  };
+}

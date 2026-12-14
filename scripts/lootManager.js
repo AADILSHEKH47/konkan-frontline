@@ -7,7 +7,8 @@ const LOOT_TYPES = {
   medkit: { label: 'Medkit (+60 HP)', color: 0x48c774, iconColor: '#48c774' },
   bandage: { label: 'Bandages (+22 HP)', color: 0xa8f5d2, iconColor: '#a8f5d2' },
   armorPlate: { label: 'Armor Plate (+45 ARM)', color: 0x38bdf8, iconColor: '#38bdf8' },
-  ammo: { label: 'Ammo Pack', color: 0xffb347, iconColor: '#ffb347' }
+  ammo: { label: 'Ammo Pack', color: 0xffb347, iconColor: '#ffb347' },
+  grenade: { label: 'Frag Grenade (+1)', color: 0xff5a4e, iconColor: '#ff5a4e' }
 };
 
 /**
@@ -46,10 +47,10 @@ export class LootManager {
       this.spawnLoot(s.x, s.z, s.type);
     }
 
-    // Distribute medical & ammo pickups across all 8 map zones
-    const types = ['medkit', 'bandage', 'armorPlate', 'ammo'];
+    // Distribute medical, grenade & ammo pickups across all 8 map zones
+    const types = ['medkit', 'bandage', 'armorPlate', 'ammo', 'grenade'];
     for (const zone of MAP_ZONES) {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         const angle = (i / 3) * Math.PI * 2 + Math.random() * 0.8;
         const dist = 14 + Math.random() * Math.min(48, zone.radius * 0.45);
         const x = zone.center.x + Math.cos(angle) * dist;
@@ -113,10 +114,14 @@ export class LootManager {
   }
 
   dropEliminationLoot(x, z) {
-    // Drop a medkit or armor plate where an enemy fell
-    const dropType = Math.random() < 0.55 ? 'medkit' : 'armorPlate';
+    // Drop a medkit or armor plate + ammo/grenade where an enemy fell
+    const dropType = Math.random() < 0.5 ? 'medkit' : 'armorPlate';
     this.spawnLoot(x + (Math.random() - 0.5) * 1.4, z + (Math.random() - 0.5) * 1.4, dropType);
-    this.spawnLoot(x + (Math.random() - 0.5) * 1.4, z + (Math.random() - 0.5) * 1.4, 'ammo');
+    this.spawnLoot(
+      x + (Math.random() - 0.5) * 1.4,
+      z + (Math.random() - 0.5) * 1.4,
+      Math.random() < 0.4 ? 'grenade' : 'ammo'
+    );
   }
 
   _collect(item) {
@@ -126,6 +131,8 @@ export class LootManager {
       gameState.bandages += 2;
     } else if (item.type === 'armorPlate') {
       gameState.armorPlates += 1;
+    } else if (item.type === 'grenade') {
+      gameState.grenades += 1;
     } else if (item.type === 'ammo') {
       for (const w of gameState.weapons) {
         if (w.id === 'trishul') w.reserve += 8;

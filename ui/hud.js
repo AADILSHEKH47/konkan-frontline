@@ -48,6 +48,7 @@ export class HudUI {
         <div class="minimap-wrap">
           <canvas id="minimap-canvas" width="144" height="144"></canvas>
           <div id="zone-badge" class="zone-badge">E4 • Central Bridge</div>
+          <div id="safezone-pill" class="safezone-pill">ZONE P1 • 20s</div>
         </div>
 
         <div class="compass-wrap">
@@ -56,6 +57,10 @@ export class HudUI {
           <div id="net-fps-strip" class="net-fps-strip">
             <span id="fps-badge">60 FPS</span>
             <span id="ping-badge" class="hidden">0 ms</span>
+          </div>
+          <div id="kill-banner" class="kill-banner hidden">
+            <strong id="kb-title">ELIMINATED!</strong>
+            <span id="kb-sub">HEADSHOT</span>
           </div>
         </div>
 
@@ -117,6 +122,11 @@ export class HudUI {
                 <span class="med-lbl">ARM</span>
                 <strong id="cnt-plate">1</strong>
               </button>
+              <button id="btn-grenade" class="med-btn grenade" title="Throw Frag Grenade (T / 5)">
+                <span class="med-ico">💣</span>
+                <span class="med-lbl">GRN</span>
+                <strong id="cnt-grenade">2</strong>
+              </button>
               <button id="btn-ability" class="med-btn ability" title="Character Ability (E)">
                 <span class="med-ico">⚡</span>
                 <span class="med-lbl" id="ability-lbl">READY</span>
@@ -167,7 +177,7 @@ export class HudUI {
       </div>
 
       <div class="pc-hint">
-        WASD Move • LMB Fire • RMB Scope • V/Wheel Zoom • H Medkit • B Bandage • G Armor • E Ability • R Reload • 1/2/3 Weapon
+        WASD Move • Shift Sprint • LMB Fire • RMB Scope • V Zoom • T Grenade • H Medkit • B Bandage • G Armor • E Ability • R Reload
       </div>
     `;
 
@@ -255,6 +265,7 @@ export class HudUI {
     bindTap('btn-medkit', () => (input.healMedkitQueued = true));
     bindTap('btn-bandage', () => (input.healBandageQueued = true));
     bindTap('btn-plate', () => (input.armorPlateQueued = true));
+    bindTap('btn-grenade', () => (input.grenadeQueued = true));
     bindTap('btn-ability', () => (input.abilityQueued = true));
     bindTap('btn-hud-settings', () => {
       if (document.pointerLockElement) document.exitPointerLock?.();
@@ -305,6 +316,22 @@ export class HudUI {
     document.getElementById('cnt-medkit').textContent = `${gameState.medkits}`;
     document.getElementById('cnt-bandage').textContent = `${gameState.bandages}`;
     document.getElementById('cnt-plate').textContent = `${gameState.armorPlates}`;
+    document.getElementById('cnt-grenade').textContent = `${gameState.grenades}`;
+
+    const grnBtn = document.getElementById('btn-grenade');
+    if (grnBtn) grnBtn.classList.toggle('disabled', gameState.grenades <= 0);
+
+    const bannerEl = document.getElementById('kill-banner');
+    if (bannerEl) {
+      if (gameState.banner) {
+        bannerEl.classList.remove('hidden');
+        document.getElementById('kb-title').textContent = gameState.banner.title;
+        document.getElementById('kb-title').style.color = gameState.banner.color || '#ffb347';
+        document.getElementById('kb-sub').textContent = gameState.banner.sub || '';
+      } else {
+        bannerEl.classList.add('hidden');
+      }
+    }
 
     const medBtn = document.getElementById('btn-medkit');
     const bndBtn = document.getElementById('btn-bandage');
@@ -451,6 +478,31 @@ export class HudUI {
     }
 
     document.getElementById('zone-badge').textContent = `${gameState.currentGrid} • ${gameState.currentZoneName}`;
+
+    const szEl = document.getElementById('safezone-pill');
+    if (szEl) {
+      const z = gameState.zone;
+      if (z.outside) {
+        szEl.textContent = 'OUTSIDE ZONE! RUN IN!';
+        szEl.classList.add('danger');
+      } else {
+        szEl.classList.remove('danger');
+        szEl.textContent = z.shrinking
+          ? `SHRINKING P${z.phase} • ${Math.ceil(z.timer)}s`
+          : `ZONE P${z.phase} • ${Math.ceil(z.timer)}s`;
+      }
+    }
+
+    const ch = document.getElementById('crosshair');
+    if (ch && !gameState.scoped) {
+      const sz = Math.round(Math.max(18, Math.min(46, 26 + gameState.crosshairBloom)));
+      ch.style.width = `${sz}px`;
+      ch.style.height = `${sz}px`;
+    } else if (ch) {
+      ch.style.width = '';
+      ch.style.height = '';
+    }
+
     this._updateCompass();
     this._drawMinimap(dt);
   }
@@ -537,12 +589,22 @@ export class HudUI {
 
     // Medical loot dots nearby
     for (const item of this.gameScene.lootManager.items) {
-      if (item.type === 'medkit' || item.type === 'armorPlate') {
+      if (item.type === 'medkit' || item.type === 'armorPlate' || item.type === 'grenade') {
         const lp = toPx(item.x, item.z);
-        ctx.fillStyle = item.type === 'medkit' ? '#48c774' : '#38bdf8';
+        ctx.fillStyle = item.type === 'medkit' ? '#48c774' : item.type === 'grenade' ? '#ff5a4e' : '#38bdf8';
         ctx.fillRect(lp.x - 1, lp.y - 1, 2.2, 2.2);
       }
     }
+
+    // Safe Zone Blue Circle
+    const z = gameState.zone;
+    const zCenter = toPx(z.centerX, z.centerZ);
+    const zRadiusPx = (z.radius / MAP_SIZE) * size;
+    ctx.strokeStyle = z.shrinking ? '#38bdf8' : 'rgba(56, 189, 248, 0.8)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(zCenter.x, zCenter.y, zRadiusPx, 0, Math.PI * 2);
+    ctx.stroke();
 
     // Arjun's Tracker's Eye radar reveal
     if (gameState.radarRevealTimer > 0) {

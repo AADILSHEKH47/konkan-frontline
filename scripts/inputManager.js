@@ -29,6 +29,7 @@ export class InputManager {
     this.armorPlateQueued = false;
     this.abilityQueued = false;
     this.interactQueued = false;
+    this.grenadeQueued = false;
 
     // Touch look tracking on right side of screen
     this.lookTouchId = null;
@@ -53,6 +54,7 @@ export class InputManager {
       if (e.code === 'KeyV') this.cycleScopeQueued = 1;
       if (e.code === 'KeyE') this.abilityQueued = true;
       if (e.code === 'KeyF') this.interactQueued = true;
+      if (e.code === 'KeyT' || e.code === 'Digit5') this.grenadeQueued = true;
       if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
         this.switchWeaponQueued = e.code;
       }
@@ -183,6 +185,11 @@ export class InputManager {
     return { x, y, magnitude: Math.min(1, len) };
   }
 
+  isSprinting() {
+    if (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) return true;
+    return Math.hypot(this.joyX, this.joyY) > 0.88;
+  }
+
   consumeLookDelta() {
     const dx = this.lookDeltaX;
     const dy = this.lookDeltaY;
@@ -205,5 +212,6 @@ export class InputManager {
     this.armorPlateQueued = false;
     this.abilityQueued = false;
     this.interactQueued = false;
+    this.grenadeQueued = false;
   }
 }

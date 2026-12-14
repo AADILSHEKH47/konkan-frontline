@@ -78,11 +78,31 @@ class GameState {
     this.reloading = false;
     this.reloadProgress = 0;
 
-    // Medical consumables
+    // Medical consumables & throwables
     this.medkits = 2;
     this.bandages = 3;
     this.armorPlates = 1;
+    this.grenades = 2;
     this.healing = null; // { id, name, duration, remaining, progress }
+
+    // Movement & combat feel
+    this.sprinting = false;
+    this.crosshairBloom = 0;
+    this.killStreak = 0;
+    this.lastKillTime = 0;
+    this.banner = null; // { title, sub, color, ttl }
+
+    // Shrinking Battle Royale Safe Zone
+    this.zone = {
+      centerX: 60,
+      centerZ: -60,
+      radius: 380,
+      targetRadius: 240,
+      phase: 1,
+      timer: 22,
+      shrinking: false,
+      outside: false
+    };
 
     // Active character ability state
     this.abilityCooldown = 0;

@@ -1227,3 +1227,58 @@ body,
     grid-template-columns: repeat(4, 48px);
   }
 }
+
+/* ===== SAFE ZONE PILL & KILL BANNER ===== */
+.safezone-pill {
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #38bdf8;
+  background: rgba(11, 17, 24, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 6px;
+  padding: 3px 7px;
+  text-align: center;
+}
+
+.safezone-pill.danger {
+  color: #fff;
+  background: rgba(224, 52, 42, 0.88);
+  border-color: #ff6b6b;
+  animation: hpPulse 0.8s ease-in-out infinite;
+}
+
+.kill-banner {
+  margin-top: 10px;
+  background: linear-gradient(90deg, transparent, rgba(11, 17, 24, 0.9), transparent);
+  border-top: 1px solid rgba(255, 179, 71, 0.55);
+  border-bottom: 1px solid rgba(255, 179, 71, 0.55);
+  padding: 6px 26px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: bannerPop 0.25s ease-out;
+}
+
+.kill-banner strong {
+  font-size: 16px;
+  letter-spacing: 1.5px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.kill-banner span {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 1px;
+}
+
+@keyframes bannerPop {
+  from { transform: scale(0.85); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.med-btn.grenade strong {
+  color: #ff6b6b;
+}

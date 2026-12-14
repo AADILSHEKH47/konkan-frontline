@@ -6,9 +6,20 @@ import { BotManager } from '../scripts/botAI.js';
 import { LootManager } from '../scripts/lootManager.js';
 import { RemotePlayerManager } from '../scripts/remotePlayers.js';
 import { netClient } from '../scripts/netClient.js';
-import { spawnTracer } from '../prefabs/weaponPrefab.js';
+import {
+  spawnExplosionEffect,
+  spawnImpactBurst,
+  spawnTracer
+} from '../prefabs/weaponPrefab.js';
 import { gameState } from '../scripts/gameState.js';
 import { audioManager } from '../scripts/audio.js';
+
+const ZONE_PHASES = [
+  { wait: 20, shrinkTime: 22, targetRadius: 240, dmgPerSec: 3 },
+  { wait: 16, shrinkTime: 18, targetRadius: 135, dmgPerSec: 5 },
+  { wait: 14, shrinkTime: 16, targetRadius: 65, dmgPerSec: 8 },
+  { wait: 12, shrinkTime: 14, targetRadius: 24, dmgPerSec: 12 }
+];
 
 export class GameScene {
   constructor(container, { onHitTarget, onFirePing, onDamaged }) {
@@ -37,7 +48,11 @@ export class GameScene {
 
     this.damageNumbers = [];
     this.tracers = [];
+    this.impacts = [];
+    this.grenades = [];
     this.damageLayer = document.getElementById('damage-layer');
+
+    this._buildSafeZoneWall();
 
     this.player = new PlayerController({
       scene: this.scene,
@@ -48,6 +63,10 @@ export class GameScene {
       onDamageNumber: (worldPos, dmg, isHead) => this._spawnDamageNumber(worldPos, dmg, isHead),
       onFirePing: (x, z) => this.onFirePing && this.onFirePing(x, z, true),
       onDamaged: () => this.onDamaged && this.onDamaged(),
+      onImpactBurst: (pos, color, scale) => {
+        this.impacts.push(spawnImpactBurst(this.scene, pos, color, scale));
+      },
+      onThrowGrenade: (startPos, vel) => this._spawnGrenade(startPos, vel),
       onShootEvent: (muzzlePos, endPos, weaponId) => {
         if (gameState.mode === 'ONLINE' && netClient.ws?.readyState === 1) {
           netClient.send({
@@ -82,6 +101,7 @@ export class GameScene {
       }
     });
 
+    this.zoneDmgAccum = 0;
     this.netStateTimer = 0;
     this.fpsFrames = 0;
     this.fpsTimer = 0;
@@ -91,6 +111,195 @@ export class GameScene {
     this._bindNetworkEvents();
     this._bindResize();
     this._loop();
+  }
+
+  _buildSafeZoneWall() {
+    const geom = new THREE.CylinderGeometry(1, 1, 90, 48, 1, true);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x2ea8ff,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    this.zoneWall = new THREE.Mesh(geom, mat);
+    this.zoneWall.position.set(60, 35, -60);
+    this.zoneWall.scale.set(380, 1, 380);
+    this.zoneWall.visible = false;
+    this.scene.add(this.zoneWall);
+  }
+
+  _spawnGrenade(startPos, vel) {
+    const geom = new THREE.SphereGeometry(0.16, 8, 8);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x2d3a2d,
+      emissive: 0xff4500,
+      emissiveIntensity: 0.7
+    });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.position.copy(startPos);
+    this.scene.add(mesh);
+
+    this.grenades.push({
+      mesh,
+      geom,
+      mat,
+      pos: startPos.clone(),
+      vel: vel.clone(),
+      fuse: 1.9
+    });
+  }
+
+  _updateGrenades(dt) {
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const g = this.grenades[i];
+      g.fuse -= dt;
+      g.vel.y -= 19 * dt;
+      g.pos.addScaledVector(g.vel, dt);
+
+      const floorY = this.mapScene.getHeightAt(g.pos.x, g.pos.z) + 0.16;
+      if (g.pos.y <= floorY) {
+        g.pos.y = floorY;
+        g.vel.y = Math.abs(g.vel.y) * 0.42;
+        g.vel.x *= 0.68;
+        g.vel.z *= 0.68;
+      }
+      g.mesh.position.copy(g.pos);
+      g.mesh.rotation.x += dt * 7;
+
+      if (g.fuse <= 0) {
+        this._detonateGrenade(g.pos);
+        this.scene.remove(g.mesh);
+        g.geom.dispose();
+        g.mat.dispose();
+        this.grenades.splice(i, 1);
+      }
+    }
+  }
+
+  _detonateGrenade(pos) {
+    audioManager.playExplosion();
+    this.impacts.push(spawnExplosionEffect(this.scene, pos));
+
+    const blastRadius = 11.5;
+    const distToPlayer = this.player.position.distanceTo(pos);
+    if (distToPlayer < 25) {
+      this.player.shakeAmount = Math.max(this.player.shakeAmount, 0.18 * (1 - distToPlayer / 25));
+    }
+
+    const myName = gameState.settings.playerName || gameState.selectedCharacter.name;
+    let killsFromBlast = 0;
+
+    for (const bot of this.botManager.bots) {
+      if (!bot.alive) continue;
+      const d = bot.pos.distanceTo(pos);
+      if (d <= blastRadius) {
+        const dmg = Math.round(95 * (1 - d / (blastRadius + 1.5)));
+        const killed = this.botManager.damageBot(bot, dmg, myName, 'Frag Grenade');
+        gameState.damageDealt += dmg;
+        this._spawnDamageNumber(bot.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), dmg, dmg >= 70);
+        if (killed) killsFromBlast++;
+      }
+    }
+
+    if (gameState.mode === 'ONLINE') {
+      for (const rp of this.remotePlayers.players.values()) {
+        if (!rp.alive) continue;
+        const d = rp.pos.distanceTo(pos);
+        if (d <= blastRadius) {
+          const dmg = Math.round(90 * (1 - d / (blastRadius + 1.5)));
+          netClient.send({
+            type: 'hit',
+            targetId: rp.id,
+            dmg,
+            headshot: false,
+            weaponName: 'Frag Grenade'
+          });
+          gameState.damageDealt += dmg;
+          this._spawnDamageNumber(rp.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), dmg, false);
+        }
+      }
+    }
+
+    if (distToPlayer <= blastRadius * 0.75) {
+      const selfDmg = Math.round(45 * (1 - distToPlayer / (blastRadius * 0.85)));
+      if (selfDmg > 0) this.player.takeDamage(selfDmg, 'Frag Grenade', 'Self Blast');
+    }
+
+    if (killsFromBlast > 0) {
+      this.player._registerKillBanner(false);
+    }
+    gameState.emit('hud');
+  }
+
+  _updateSafeZone(dt) {
+    const z = gameState.zone;
+    const phaseDef = ZONE_PHASES[Math.min(ZONE_PHASES.length - 1, z.phase - 1)];
+
+    if (!z.shrinking) {
+      z.timer -= dt;
+      if (z.timer <= 0) {
+        z.shrinking = true;
+        z.targetRadius = phaseDef.targetRadius;
+        z.timer = phaseDef.shrinkTime;
+        gameState.banner = {
+          title: `SAFE ZONE PHASE ${z.phase}`,
+          sub: 'ZONE IS SHRINKING — MOVE INSIDE!',
+          color: '#38bdf8',
+          ttl: 2.6
+        };
+        gameState.emit('hud');
+      }
+    } else {
+      const shrinkRate = (z.radius - z.targetRadius) / Math.max(0.5, z.timer);
+      z.radius = Math.max(z.targetRadius, z.radius - shrinkRate * dt);
+      z.timer -= dt;
+      if (z.timer <= 0 || z.radius <= z.targetRadius + 0.5) {
+        z.radius = z.targetRadius;
+        z.shrinking = false;
+        if (z.phase < ZONE_PHASES.length) {
+          z.phase += 1;
+          z.timer = ZONE_PHASES[z.phase - 1].wait;
+        } else {
+          z.timer = 99;
+        }
+      }
+    }
+
+    this.zoneWall.visible = true;
+    this.zoneWall.position.set(z.centerX, 35, z.centerZ);
+    this.zoneWall.scale.set(z.radius, 1, z.radius);
+
+    // Check if player is outside safe zone
+    const dist = Math.hypot(this.player.position.x - z.centerX, this.player.position.z - z.centerZ);
+    const outside = dist > z.radius;
+    if (outside !== z.outside) {
+      z.outside = outside;
+      gameState.emit('hud');
+    }
+
+    if (outside && this.player.alive) {
+      this.zoneDmgAccum += phaseDef.dmgPerSec * dt;
+      if (this.zoneDmgAccum >= 1) {
+        const tick = Math.floor(this.zoneDmgAccum);
+        this.zoneDmgAccum -= tick;
+        this.player.takeDamage(tick, 'Safe Zone', 'Storm');
+      }
+    } else {
+      this.zoneDmgAccum = 0;
+    }
+
+    // Bots also take storm damage if trapped outside
+    for (const bot of this.botManager.bots) {
+      if (!bot.alive) continue;
+      const bd = Math.hypot(bot.pos.x - z.centerX, bot.pos.z - z.centerZ);
+      if (bd > z.radius) {
+        bot.hp -= phaseDef.dmgPerSec * 0.65 * dt;
+        if (bot.hp <= 0) {
+          this.botManager.damageBot(bot, 10, 'Safe Zone', 'Storm');
+        }
+      }
+    }
   }
 
   applyQualityPreset(quality = 'balanced') {
@@ -106,7 +315,6 @@ export class GameScene {
       this.camera.far = 720;
       if (this.mapScene.sunLight) this.mapScene.sunLight.castShadow = true;
     } else {
-      // balanced
       this.renderer.setPixelRatio(Math.min(dpr, 1.5));
       this.renderer.shadowMap.enabled = true;
       this.camera.far = 560;
@@ -190,16 +398,34 @@ export class GameScene {
     }
   }
 
+  _clearMatchEntities() {
+    for (const imp of this.impacts) imp.dispose();
+    this.impacts = [];
+    for (const g of this.grenades) {
+      this.scene.remove(g.mesh);
+      g.geom.dispose();
+      g.mat.dispose();
+    }
+    this.grenades = [];
+  }
+
   startMatch() {
     gameState.mode = 'SOLO';
     gameState.resetMatchStats();
     gameState.screen = 'PLAYING';
+    this._clearMatchEntities();
     this.remotePlayers.clear();
     this.player.reset(60, 28);
     this.botManager.spawnBots(10);
     this.lootManager.spawnInitialLoot();
     gameState.aliveCount = this.botManager.getAliveCount() + 1;
     gameState.totalPlayers = gameState.aliveCount;
+    gameState.banner = {
+      title: 'DROP IN: KONKAN SECTOR',
+      sub: 'ELIMINATE ALL RIVALS & STAY IN SAFE ZONE',
+      color: '#48c774',
+      ttl: 2.5
+    };
     gameState.emit('screen');
     gameState.emit('hud');
   }
@@ -208,6 +434,7 @@ export class GameScene {
     gameState.mode = 'ONLINE';
     gameState.resetMatchStats();
     gameState.screen = 'PLAYING';
+    this._clearMatchEntities();
 
     const myId = gameState.online.myId;
     const mySpawn = (msg.spawns && msg.spawns[myId]) || { x: 60, z: 28 };
@@ -233,6 +460,7 @@ export class GameScene {
     if (document.pointerLockElement) {
       document.exitPointerLock?.();
     }
+    this.zoneWall.visible = false;
     gameState.victory = victory;
     gameState.screen = 'RESULTS';
     audioManager.playMatchEnd(victory);
@@ -243,13 +471,13 @@ export class GameScene {
     if (!this.damageLayer) return;
     const el = document.createElement('div');
     el.className = `dmg-pop${isHead ? ' head' : ''}`;
-    el.textContent = isHead ? `${dmg}!` : `${dmg}`;
+    el.textContent = isHead ? `${dmg}! HEAD` : `${dmg}`;
     this.damageLayer.appendChild(el);
     this.damageNumbers.push({
       el,
       pos: worldPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.3, 0)),
-      life: 0.75,
-      maxLife: 0.75
+      life: 0.8,
+      maxLife: 0.8
     });
   }
 
@@ -286,6 +514,13 @@ export class GameScene {
         this.tracers.splice(i, 1);
       }
     }
+    for (let i = this.impacts.length - 1; i >= 0; i--) {
+      this.impacts[i].update(dt);
+      if (this.impacts[i].life <= 0) {
+        this.impacts[i].dispose();
+        this.impacts.splice(i, 1);
+      }
+    }
   }
 
   _bindResize() {
@@ -304,7 +539,6 @@ export class GameScene {
     const dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
 
-    // Track FPS smoothly
     this.fpsFrames++;
     this.fpsTimer += dt;
     if (this.fpsTimer >= 0.5) {
@@ -315,10 +549,21 @@ export class GameScene {
 
     if (gameState.screen === 'PLAYING' && !gameState.settingsOpen) {
       gameState.matchTime += dt;
+      if (gameState.banner) {
+        gameState.banner.ttl -= dt;
+        if (gameState.banner.ttl <= 0) {
+          gameState.banner = null;
+          gameState.emit('hud');
+        }
+      }
+
       const remoteRef = gameState.mode === 'ONLINE' ? this.remotePlayers : null;
       this.player.update(dt, this.botManager, this.tracers, remoteRef);
       this.botManager.update(dt, this.player, this.tracers);
       this.lootManager.update(dt, this.player.position, this.input.interactQueued);
+      this._updateGrenades(dt);
+      this._updateSafeZone(dt);
+
       if (gameState.mode === 'ONLINE') {
         this.remotePlayers.update(dt);
         this.netStateTimer += dt;
@@ -342,7 +587,7 @@ export class GameScene {
       this._updateDamageNumbers(dt);
       this.input.clearFrameQueues();
     } else {
-      // Scenic lobby camera flyover around Central Bridge & Konkan coast
+      this.zoneWall.visible = false;
       this.lobbyAngle += dt * 0.14;
       const cx = 60 + Math.cos(this.lobbyAngle) * 85;
       const cz = -60 + Math.sin(this.lobbyAngle) * 85;
