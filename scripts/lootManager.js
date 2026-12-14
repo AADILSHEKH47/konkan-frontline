@@ -10,7 +10,8 @@ const LOOT_TYPES = {
   ammo: { label: 'Ammo Pack', color: 0xffb347, iconColor: '#ffb347' },
   grenade: { label: 'Frag Grenade (+1)', color: 0xff5a4e, iconColor: '#ff5a4e' },
   gloo: { label: 'Gloo Wall (+2)', color: 0x5eead4, iconColor: '#5eead4' },
-  mushroom: { label: 'EP Mushroom (+50 EP)', color: 0xfacc15, iconColor: '#facc15' }
+  mushroom: { label: 'EP Mushroom (+50 EP)', color: 0xfacc15, iconColor: '#facc15' },
+  airdrop: { label: 'Airdrop Supply (Lvl-3 Gear)', color: 0xf59e0b, iconColor: '#f59e0b' }
 };
 
 /**
@@ -100,6 +101,23 @@ export class LootManager {
     ring.position.y = 0.06;
     group.add(ring);
 
+    if (type === 'airdrop') {
+      box.scale.set(2.2, 2.2, 2.2);
+      box.position.y = 0.7;
+      const beamGeo = new THREE.CylinderGeometry(0.18, 0.45, 55, 8, 1, true);
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.28,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.y = 28;
+      group.add(beam);
+      gameState.airdropPos = { x, z };
+    }
+
     this.scene.add(group);
     this.items.push({
       type,
@@ -139,6 +157,19 @@ export class LootManager {
       gameState.glooWalls += 2;
     } else if (item.type === 'mushroom') {
       gameState.ep = Math.min(gameState.maxEp, gameState.ep + 50);
+    } else if (item.type === 'airdrop') {
+      gameState.armor = gameState.maxArmor;
+      gameState.medkits += 2;
+      gameState.glooWalls += 2;
+      gameState.grenades += 2;
+      gameState.ep = Math.min(gameState.maxEp, gameState.ep + 50);
+      gameState.airdropPos = null;
+      gameState.banner = {
+        title: 'AIRDROP SECURED!',
+        sub: '+LVL-3 ARMOR • +2 MEDKITS • +2 GLOO • +2 GRENADES',
+        color: '#fde047',
+        ttl: 2.5
+      };
     } else if (item.type === 'ammo') {
       for (const w of gameState.weapons) {
         if (w.id === 'trishul') w.reserve += 8;

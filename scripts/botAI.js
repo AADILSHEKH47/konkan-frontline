@@ -22,11 +22,12 @@ const BOT_OUTFITS = [
 const BOT_WEAPONS = ['vayu', 'bijli', 'gada', 'chakra'];
 
 export class BotManager {
-  constructor({ scene, mapScene, onFirePing, onBotEliminated }) {
+  constructor({ scene, mapScene, onFirePing, onBotEliminated, getExtraColliders }) {
     this.scene = scene;
     this.mapScene = mapScene;
     this.onFirePing = onFirePing;
     this.onBotEliminated = onBotEliminated;
+    this.getExtraColliders = getExtraColliders;
     this.bots = [];
   }
 
@@ -40,19 +41,18 @@ export class BotManager {
   spawnBots(count = PROTOTYPE_BOT_COUNT) {
     this.clear();
 
-    // First 3 bots spawn near Central Bridge / Industrial approach for immediate prototype combat;
-    // remaining bots spawn across the 8 named Konkan Frontline zones.
+    // Spread bots across the 8 Konkan sectors (safe distance from player's landing zone)
     const spawnCoords = [
-      { x: 60, z: -22 },   // On Central Bridge south end
-      { x: 60, z: -85 },   // On Central Bridge north end
-      { x: 92, z: 20 },    // East riverbank approach
-      { x: 24, z: -18 },   // West riverbank approach
-      { x: 105, z: 75 },   // Industrial Plant north edge
-      { x: 140, z: -90 },  // East riverbend
-      { x: 220, z: -180 }, // Port City approach
-      { x: 240, z: 100 },  // Airfield approach
-      { x: -110, z: 140 }, // Southern Ridge
-      { x: -140, z: -120 } // Western Road
+      { x: 60, z: -135 },  // North side of Central Bridge
+      { x: 145, z: -30 },  // East riverbank
+      { x: -35, z: -45 },  // West riverbank
+      { x: 115, z: 115 },  // Industrial Plant
+      { x: 245, z: -210 }, // Port City approach
+      { x: 320, z: 110 },  // Airfield
+      { x: -175, z: 265 }, // Mountain Base
+      { x: -270, z: 210 }, // Jungle Ruins
+      { x: -30, z: -310 }, // Fishing Village
+      { x: -290, z: -160 } // Desert Outpost
     ];
 
     for (let i = 0; i < count; i++) {
@@ -86,11 +86,12 @@ export class BotManager {
         yaw: Math.random() * Math.PI * 2,
         strafeDir: Math.random() > 0.5 ? 1 : -1,
         strafeTimer: 1.5,
-        fireCooldown: 0.6 + Math.random() * 0.8,
+        fireCooldown: 0.9 + Math.random() * 0.8,
+        spottedTarget: null,
         waypoint: new THREE.Vector3(
-          i < 3 ? 60 + (Math.random() - 0.5) * 30 : zoneCenter.x + (Math.random() - 0.5) * 40,
+          zoneCenter.x + (Math.random() - 0.5) * 45,
           0,
-          i < 3 ? -60 + (Math.random() - 0.5) * 50 : zoneCenter.z + (Math.random() - 0.5) * 40
+          zoneCenter.z + (Math.random() - 0.5) * 45
         ),
         rig
       });
@@ -172,9 +173,14 @@ export class BotManager {
   }
 
   update(dt, player, tracers) {
-    const playerTarget = player.alive
+    // Do not shoot player while skydiving or during initial safe-landing grace period
+    const canTargetPlayer = player.alive && !player.parachuting && gameState.spawnSafeTimer <= 0;
+    const playerTarget = canTargetPlayer
       ? new THREE.Vector3(player.position.x, player.position.y + 1.25, player.position.z)
       : null;
+
+    const stealthRadius =
+      gameState.stance === 'prone' ? 24 : gameState.stance === 'crouch' ? 40 : 68;
 
     for (const bot of this.bots) {
       if (!bot.alive) continue;
@@ -186,10 +192,10 @@ export class BotManager {
         bot.strafeTimer = 1.2 + Math.random() * 1.8;
       }
 
-      // Find nearest visible enemy (player or another bot)
+      // Find nearest visible enemy (respecting stealth stance & Gloo Wall cover)
       let targetPos = null;
       let targetEntity = null; // 'player' or bot ref
-      let nearestDist = 95; // bot engagement radius
+      let nearestDist = stealthRadius;
 
       if (playerTarget) {
         const dPlayer = bot.pos.distanceTo(player.position);
@@ -219,6 +225,10 @@ export class BotManager {
       let speed = 4.5;
 
       if (targetPos && targetEntity) {
+        if (bot.spottedTarget !== targetEntity) {
+          bot.spottedTarget = targetEntity;
+          bot.fireCooldown = Math.max(bot.fireCooldown, 0.75); // Fair human reaction time
+        }
         const toTarget = new THREE.Vector3().subVectors(targetPos, bot.pos);
         bot.yaw = Math.atan2(-toTarget.x, -toTarget.z);
 
@@ -253,6 +263,7 @@ export class BotManager {
           this._fireAtTarget(bot, targetEntity, targetPos, player, tracers);
         }
       } else {
+        bot.spottedTarget = null;
         bot.stance = 'stand';
         // If outside safe zone, sprint back toward safe zone center
         const z = gameState.zone;
@@ -317,13 +328,16 @@ export class BotManager {
     const dist = dir.length();
     if (dist < 0.5) return true;
     dir.normalize();
-    const hit = raycastColliders(origin, dir, dist, this.mapScene.colliders);
+    const colliders = this.getExtraColliders
+      ? this.mapScene.colliders.concat(this.getExtraColliders())
+      : this.mapScene.colliders;
+    const hit = raycastColliders(origin, dir, dist, colliders);
     return hit === null;
   }
 
   _fireAtTarget(bot, targetEntity, targetPos, player, tracers) {
     const def = WEAPONS[bot.weaponId] || WEAPONS.vayu;
-    bot.fireCooldown = Math.max(0.32, def.fireRate * 3.2) + Math.random() * 0.35;
+    bot.fireCooldown = Math.max(0.45, def.fireRate * 3.8) + Math.random() * 0.4;
     bot.rig.triggerMuzzleFlash();
 
     const origin = bot.rig.getMuzzleWorldPosition(new THREE.Vector3());
@@ -333,21 +347,22 @@ export class BotManager {
     }
     if (this.onFirePing) this.onFirePing(bot.pos.x, bot.pos.z);
 
-    // Bot accuracy (fair prototype balance so player can react & fight back)
-    const hitChance = Math.max(0.18, 0.52 - dist * 0.0045);
+    // Fair tactical accuracy (crouching/cover reduces hit chance; reaction is rewarded)
+    const stanceMult = targetEntity === 'player' && gameState.stance !== 'stand' ? 0.65 : 1.0;
+    const hitChance = Math.max(0.14, (0.44 - dist * 0.0045) * stanceMult);
     const hit = Math.random() < hitChance;
 
     const endPoint = targetPos.clone();
     if (!hit) {
-      endPoint.x += (Math.random() - 0.5) * 3.2;
-      endPoint.y += (Math.random() - 0.5) * 1.8;
-      endPoint.z += (Math.random() - 0.5) * 3.2;
+      endPoint.x += (Math.random() - 0.5) * 3.6;
+      endPoint.y += (Math.random() - 0.5) * 2.0;
+      endPoint.z += (Math.random() - 0.5) * 3.6;
     }
 
     tracers.push(spawnTracer(this.scene, origin, endPoint, 0xff7b54));
 
     if (hit) {
-      const dmg = Math.round(def.damage * 0.45);
+      const dmg = Math.max(4, Math.round(def.damage * 0.28));
       if (targetEntity === 'player') {
         player.takeDamage(dmg, bot.name);
       } else if (targetEntity && targetEntity.alive) {

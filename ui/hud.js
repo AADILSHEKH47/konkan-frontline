@@ -332,7 +332,14 @@ export class HudUI {
   refreshHud() {
     document.getElementById('hud-alive').textContent = `${gameState.aliveCount}`;
     document.getElementById('hud-kills').textContent = `${gameState.kills}`;
-    document.getElementById('hud-stance').textContent = gameState.stance.toUpperCase();
+    const stanceText = gameState.parachuting
+      ? 'PARACHUTE'
+      : gameState.spawnSafeTimer > 0
+      ? `SAFE ${Math.ceil(gameState.spawnSafeTimer)}s`
+      : gameState.stance !== 'stand'
+      ? `${gameState.stance.toUpperCase()} • STEALTH`
+      : 'STAND';
+    document.getElementById('hud-stance').textContent = stanceText;
     document.getElementById('hud-char').textContent = gameState.selectedCharacter.name.toUpperCase();
     document.getElementById('zone-badge').textContent = `${gameState.currentGrid} • ${gameState.currentZoneName}`;
 
@@ -646,6 +653,18 @@ export class HudUI {
     ctx.beginPath();
     ctx.arc(zCenter.x, zCenter.y, zRadiusPx, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Golden Airdrop Supply Marker
+    if (gameState.airdropPos) {
+      const ap = toPx(gameState.airdropPos.x, gameState.airdropPos.z);
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(ap.x, ap.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
 
     // Arjun's Tracker's Eye radar reveal
     if (gameState.radarRevealTimer > 0) {

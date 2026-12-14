@@ -129,6 +129,22 @@ class AudioManager {
     osc.stop(now + 0.09);
   }
 
+  playHeadshot() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1650, now);
+    osc.frequency.exponentialRampToValueAtTime(920, now + 0.11);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
   playMatchEnd(victory) {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;

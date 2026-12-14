@@ -102,6 +102,8 @@ class GameState {
     this.grenades = 2;
     this.glooWalls = 2;
     this.parachuting = false;
+    this.spawnSafeTimer = 0;
+    this.airdropPos = null; // { x, z }
     this.healing = null; // { id, name, duration, remaining, progress }
 
     // Movement & combat feel

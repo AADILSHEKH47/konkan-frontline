@@ -93,6 +93,7 @@ export class GameScene {
       scene: this.scene,
       mapScene: this.mapScene,
       onFirePing: (x, z) => this.onFirePing && this.onFirePing(x, z, false),
+      getExtraColliders: () => this.glooWalls.map((g) => g.box),
       onBotEliminated: (bot) => {
         this.lootManager.dropEliminationLoot(bot.pos.x, bot.pos.z);
         this._checkOnlineVictory();
@@ -109,6 +110,7 @@ export class GameScene {
     });
 
     this.zoneDmgAccum = 0;
+    this.airdropTimer = 18;
     this.netStateTimer = 0;
     this.fpsFrames = 0;
     this.fpsTimer = 0;
@@ -467,6 +469,7 @@ export class GameScene {
     this.player.reset(60, 28);
     this.botManager.spawnBots(10);
     this.lootManager.spawnInitialLoot();
+    this.airdropTimer = 16;
     gameState.aliveCount = this.botManager.getAliveCount() + 1;
     gameState.totalPlayers = gameState.aliveCount;
     gameState.banner = {
@@ -614,6 +617,23 @@ export class GameScene {
       this._updateGrenades(dt);
       this._updateGlooWalls(dt);
       this._updateSafeZone(dt);
+
+      if (this.airdropTimer > 0) {
+        this.airdropTimer -= dt;
+        if (this.airdropTimer <= 0) {
+          const z = gameState.zone;
+          const ax = z.centerX + (Math.random() - 0.5) * 45;
+          const az = z.centerZ + (Math.random() - 0.5) * 45;
+          this.lootManager.spawnLoot(ax, az, 'airdrop');
+          gameState.banner = {
+            title: 'AIRDROP INCOMING!',
+            sub: 'GOLDEN SUPPLY CRATE DROPPED NEAR SAFE ZONE',
+            color: '#fde047',
+            ttl: 2.8
+          };
+          gameState.emit('hud');
+        }
+      }
 
       if (gameState.mode === 'ONLINE') {
         this.remotePlayers.update(dt);

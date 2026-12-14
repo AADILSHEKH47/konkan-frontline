@@ -245,6 +245,10 @@ export class PlayerController {
     if (gameState.surgeActiveTimer > 0) {
       gameState.surgeActiveTimer = Math.max(0, gameState.surgeActiveTimer - dt);
     }
+    if (gameState.spawnSafeTimer > 0 && !this.parachuting) {
+      gameState.spawnSafeTimer = Math.max(0, gameState.spawnSafeTimer - dt);
+      changed = true;
+    }
 
     // Free Fire EP -> HP auto-regeneration when HP < Max HP
     if (gameState.hp > 0 && gameState.hp < gameState.maxHp && gameState.ep > 0) {
@@ -442,6 +446,7 @@ export class PlayerController {
         this.grounded = true;
         this.parachuting = false;
         gameState.parachuting = false;
+        gameState.spawnSafeTimer = 6.0; // 6s landing & loot grace
         this.rig.setParachute(false);
         audioManager.playAbility();
         gameState.emit('hud');
@@ -631,7 +636,8 @@ export class PlayerController {
     if (this.onFirePing) this.onFirePing(this.position.x, this.position.z);
 
     const muzzlePos = this.rig.getMuzzleWorldPosition(new THREE.Vector3());
-    const spread = gameState.scoped ? def.adsSpread : def.spread;
+    const stanceAccuracy = gameState.stance === 'prone' ? 0.45 : gameState.stance === 'crouch' ? 0.6 : 1.0;
+    const spread = (gameState.scoped ? def.adsSpread : def.spread) * stanceAccuracy;
     const dmgPerPellet = def.damage / def.pellets;
     const myName = gameState.settings.playerName || gameState.selectedCharacter.name;
     let lastEndPoint = null;
@@ -666,17 +672,19 @@ export class PlayerController {
       if (chosen) {
         endPoint = ray.origin.clone().addScaledVector(ray.dir, chosen.dist);
         const isHeadshot = chosen.isHeadshot;
-        const dmg = Math.round(dmgPerPellet * (isHeadshot ? 1.6 : 1.0));
+        const dmg = Math.round(dmgPerPellet * (isHeadshot ? 2.35 : 1.0));
         gameState.damageDealt += dmg;
 
         if (hitKind === 'bot') {
           const killed = botManager.damageBot(chosen.bot, dmg, myName, def.name);
-          audioManager.playHitMarker(killed);
+          if (isHeadshot) audioManager.playHeadshot();
+          else audioManager.playHitMarker(killed);
           if (this.onHitTarget) this.onHitTarget(killed);
           if (killed) this._registerKillBanner(isHeadshot);
         } else if (hitKind === 'remote') {
           const wouldKill = chosen.player.hp - dmg <= 0;
-          audioManager.playHitMarker(wouldKill);
+          if (isHeadshot) audioManager.playHeadshot();
+          else audioManager.playHitMarker(wouldKill);
           if (this.onHitTarget) this.onHitTarget(wouldKill);
           if (wouldKill) this._registerKillBanner(isHeadshot);
           if (this.onHitRemotePlayer) {
