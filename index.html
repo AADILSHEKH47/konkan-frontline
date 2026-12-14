@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0d131a" />
+    <title>KONKAN FRONTLINE — Tactical Battle Royale Prototype</title>
+    <link rel="stylesheet" href="/ui/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Three.js WebGL Viewport -->
+      <div id="game-container"></div>
+
+      <!-- In-Game HUD & Touch Controls -->
+      <div id="hud-root" class="hidden"></div>
+
+      <!-- Floating Damage Numbers Layer -->
+      <div id="damage-layer"></div>
+
+      <!-- UI Screens (Lobby, Matchmaking, Settings, Results) -->
+      <div id="screen-root"></div>
+    </div>
+
+    <script type="module" src="/scripts/main.js"></script>
+  </body>
+</html>

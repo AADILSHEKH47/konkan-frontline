@@ -1,0 +1,175 @@
+import * as THREE from 'three';
+import { MAP_ZONES, MEDICAL_ITEMS } from './constants.js';
+import { gameState } from './gameState.js';
+import { audioManager } from './audio.js';
+
+const LOOT_TYPES = {
+  medkit: { label: 'Medkit (+60 HP)', color: 0x48c774, iconColor: '#48c774' },
+  bandage: { label: 'Bandages (+22 HP)', color: 0xa8f5d2, iconColor: '#a8f5d2' },
+  armorPlate: { label: 'Armor Plate (+45 ARM)', color: 0x38bdf8, iconColor: '#38bdf8' },
+  ammo: { label: 'Ammo Pack', color: 0xffb347, iconColor: '#ffb347' }
+};
+
+/**
+ * Manages 3D map loot pickups and elimination supply drops.
+ */
+export class LootManager {
+  constructor(scene, mapScene) {
+    this.scene = scene;
+    this.mapScene = mapScene;
+    this.items = [];
+    this.sharedBoxGeo = new THREE.BoxGeometry(0.55, 0.36, 0.42);
+    this.sharedRingGeo = new THREE.RingGeometry(0.45, 0.62, 16);
+    this.sharedRingGeo.rotateX(-Math.PI / 2);
+  }
+
+  clear() {
+    for (const item of this.items) {
+      this.scene.remove(item.group);
+      item.boxMat.dispose();
+      item.ringMat.dispose();
+    }
+    this.items = [];
+  }
+
+  spawnInitialLoot() {
+    this.clear();
+
+    // Immediate tactical supplies near Central Bridge & nearby approaches
+    const starterSpots = [
+      { x: 56, z: 12, type: 'medkit' },
+      { x: 64, z: -14, type: 'armorPlate' },
+      { x: 52, z: -42, type: 'bandage' },
+      { x: 66, z: -78, type: 'ammo' }
+    ];
+    for (const s of starterSpots) {
+      this.spawnLoot(s.x, s.z, s.type);
+    }
+
+    // Distribute medical & ammo pickups across all 8 map zones
+    const types = ['medkit', 'bandage', 'armorPlate', 'ammo'];
+    for (const zone of MAP_ZONES) {
+      for (let i = 0; i < 3; i++) {
+        const angle = (i / 3) * Math.PI * 2 + Math.random() * 0.8;
+        const dist = 14 + Math.random() * Math.min(48, zone.radius * 0.45);
+        const x = zone.center.x + Math.cos(angle) * dist;
+        const z = zone.center.z + Math.sin(angle) * dist;
+        const type = types[(i + zone.name.length) % types.length];
+        this.spawnLoot(x, z, type);
+      }
+    }
+  }
+
+  spawnLoot(x, z, type = 'medkit') {
+    const def = LOOT_TYPES[type] || LOOT_TYPES.medkit;
+    const groundY = this.mapScene.getHeightAt(x, z);
+
+    const group = new THREE.Group();
+    group.position.set(x, groundY, z);
+
+    const boxMat = new THREE.MeshStandardMaterial({
+      color: def.color,
+      emissive: def.color,
+      emissiveIntensity: 0.35,
+      roughness: 0.35
+    });
+    const box = new THREE.Mesh(this.sharedBoxGeo, boxMat);
+    box.position.y = 0.42;
+    group.add(box);
+
+    // White cross detail on medkits/bandages
+    if (type === 'medkit' || type === 'bandage') {
+      const crossMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.09), crossMat);
+      bar1.position.y = 0.61;
+      const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 0.28), crossMat);
+      bar2.position.y = 0.61;
+      group.add(bar1, bar2);
+    }
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: def.color,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide
+    });
+    const ring = new THREE.Mesh(this.sharedRingGeo, ringMat);
+    ring.position.y = 0.06;
+    group.add(ring);
+
+    this.scene.add(group);
+    this.items.push({
+      type,
+      label: def.label,
+      x,
+      z,
+      baseY: groundY,
+      group,
+      box,
+      boxMat,
+      ringMat,
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+
+  dropEliminationLoot(x, z) {
+    // Drop a medkit or armor plate where an enemy fell
+    const dropType = Math.random() < 0.55 ? 'medkit' : 'armorPlate';
+    this.spawnLoot(x + (Math.random() - 0.5) * 1.4, z + (Math.random() - 0.5) * 1.4, dropType);
+    this.spawnLoot(x + (Math.random() - 0.5) * 1.4, z + (Math.random() - 0.5) * 1.4, 'ammo');
+  }
+
+  _collect(item) {
+    if (item.type === 'medkit') {
+      gameState.medkits += 1;
+    } else if (item.type === 'bandage') {
+      gameState.bandages += 2;
+    } else if (item.type === 'armorPlate') {
+      gameState.armorPlates += 1;
+    } else if (item.type === 'ammo') {
+      for (const w of gameState.weapons) {
+        if (w.id === 'trishul') w.reserve += 8;
+        else if (w.id === 'gada') w.reserve += 12;
+        else w.reserve += 40;
+      }
+    }
+    audioManager.playPickup();
+    this.scene.remove(item.group);
+    item.boxMat.dispose();
+    item.ringMat.dispose();
+    gameState.emit('hud');
+  }
+
+  update(dt, playerPos, interactQueued = false) {
+    let nearbyPrompt = '';
+    const auto = gameState.settings.autoPickup;
+
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const item = this.items[i];
+      item.phase += dt * 2.6;
+      item.box.position.y = 0.42 + Math.sin(item.phase) * 0.1;
+      item.box.rotation.y += dt * 1.5;
+
+      const dx = playerPos.x - item.x;
+      const dz = playerPos.z - item.z;
+      const distSq = dx * dx + dz * dz;
+
+      if (distSq < 4.8) {
+        if (auto || interactQueued) {
+          this._collect(item);
+          this.items.splice(i, 1);
+          continue;
+        } else if (!nearbyPrompt) {
+          nearbyPrompt = `[F] Pick up ${item.label}`;
+        }
+      }
+    }
+
+    if (gameState.pickupPrompt !== nearbyPrompt) {
+      gameState.pickupPrompt = nearbyPrompt;
+      gameState.emit('hud');
+    }
+  }
+}
+
+export { MEDICAL_ITEMS };
