@@ -142,13 +142,13 @@ export class MapScene {
   }
 
   _buildLighting() {
-    this.scene.background = new THREE.Color(0x88b4cc);
-    this.scene.fog = new THREE.FogExp2(0x9ec0d1, 0.00145);
+    this.scene.background = new THREE.Color(0x74b3e0);
+    this.scene.fog = new THREE.FogExp2(0xa5cce3, 0.00125);
 
-    const hemi = new THREE.HemisphereLight(0xdff2ff, 0x3b4d36, 0.85);
+    const hemi = new THREE.HemisphereLight(0xdff2ff, 0x3b4d36, 0.95);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff1d6, 1.45);
+    const sun = new THREE.DirectionalLight(0xffe6bd, 1.65);
     sun.position.set(220, 310, 140);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);

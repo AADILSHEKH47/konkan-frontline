@@ -97,24 +97,65 @@ export function buildCompoundBuilding(parent, colliders, getHeightAt, {
   addBlock(parent, colliders, {
     x, y: baseY + totalH, z, w: w + 0.6, h: 0.5, d: d + 0.6, color: trimColor
   });
+
+  // Glass window bands on upper floor (non-solid visual detail)
+  if (floors > 1) {
+    const winMat = new THREE.MeshStandardMaterial({
+      color: 0x6ec3e8,
+      emissive: 0x1e4e68,
+      emissiveIntensity: 0.35,
+      roughness: 0.15,
+      metalness: 0.7
+    });
+    for (const dir of [-1, 1]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 1.15, 0.15), winMat);
+      win.position.set(x, baseY + floorHeight + 1.8, z + dir * (d / 2 + 0.04));
+      parent.add(win);
+    }
+  }
 }
 
 /**
- * Build a blockout tree (trunk + canopy cubes).
+ * Build a smooth organic tree (cylindrical trunk + rounded foliage spheres — non-blocky).
  */
 export function buildTree(parent, colliders, getHeightAt, x, z, scale = 1, jungle = false) {
   const y = getHeightAt(x, z);
-  const trunkH = 3.5 * scale;
-  addBlock(parent, colliders, {
-    x, y, z, w: 0.7 * scale, h: trunkH, d: 0.7 * scale, color: 0x5c4028
-  });
-  const leafColor = jungle ? 0x265c2e : 0x3b7338;
-  addBlock(parent, null, {
-    x, y: y + trunkH - 0.5, z, w: 3.4 * scale, h: 2.8 * scale, d: 3.4 * scale, color: leafColor, solid: false
-  });
-  addBlock(parent, null, {
-    x, y: y + trunkH + 1.8 * scale, z, w: 2.2 * scale, h: 1.8 * scale, d: 2.2 * scale, color: 0x458540, solid: false
-  });
+  const trunkH = 3.6 * scale;
+  const trunkR = 0.32 * scale;
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d24, roughness: 0.88 });
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(trunkR * 0.72, trunkR, trunkH, 7), trunkMat);
+  trunk.position.set(x, y + trunkH / 2, z);
+  trunk.castShadow = true;
+  trunk.receiveShadow = true;
+  parent.add(trunk);
+
+  if (colliders) {
+    colliders.push({
+      minX: x - trunkR,
+      maxX: x + trunkR,
+      minY: y,
+      maxY: y + trunkH,
+      minZ: z - trunkR,
+      maxZ: z + trunkR,
+      mesh: trunk
+    });
+  }
+
+  const leafColor = jungle ? 0x225a2b : 0x357434;
+  const leafTopColor = jungle ? 0x2f7539 : 0x4a8f45;
+  const leafMat1 = new THREE.MeshStandardMaterial({ color: leafColor, roughness: 0.78 });
+  const leafMat2 = new THREE.MeshStandardMaterial({ color: leafTopColor, roughness: 0.75 });
+
+  const mainCrown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1 * scale, 1), leafMat1);
+  mainCrown.scale.set(1.1, 0.85, 1.1);
+  mainCrown.position.set(x, y + trunkH + 0.8 * scale, z);
+  mainCrown.castShadow = true;
+  parent.add(mainCrown);
+
+  const upperCrown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45 * scale, 1), leafMat2);
+  upperCrown.position.set(x + 0.4 * scale, y + trunkH + 2.2 * scale, z - 0.2 * scale);
+  upperCrown.castShadow = true;
+  parent.add(upperCrown);
 }
 
 /**
@@ -128,18 +169,31 @@ export function buildContainer(parent, colliders, getHeightAt, x, z, rotY = 0, c
 }
 
 /**
- * Build Airfield hangar blockout.
+ * Build Airfield hangar with curved arch roof.
  */
 export function buildHangar(parent, colliders, getHeightAt, x, z) {
   const y = getHeightAt(x, z);
   const w = 24;
   const d = 32;
-  const h = 10;
-  // Side walls
+  const h = 8.5;
   addBlock(parent, colliders, { x: x - w / 2 + 0.6, y, z, w: 1.2, h, d, color: 0x55606e });
   addBlock(parent, colliders, { x: x + w / 2 - 0.6, y, z, w: 1.2, h, d, color: 0x55606e });
-  // Roof
-  addBlock(parent, colliders, { x, y: y + h, z, w: w + 1, h: 1.2, d: d + 1, color: 0xc97b28 });
+
+  const archGeo = new THREE.CylinderGeometry(w / 2 + 0.4, w / 2 + 0.4, d, 14, 1, false, 0, Math.PI);
+  archGeo.rotateZ(Math.PI / 2);
+  archGeo.rotateY(Math.PI / 2);
+  const archMat = new THREE.MeshStandardMaterial({
+    color: 0xc97b28,
+    roughness: 0.45,
+    metalness: 0.35,
+    side: THREE.DoubleSide
+  });
+  const arch = new THREE.Mesh(archGeo, archMat);
+  arch.position.set(x, y + h - 0.2, z);
+  arch.scale.set(1, 0.42, 1);
+  arch.castShadow = true;
+  arch.receiveShadow = true;
+  parent.add(arch);
 }
 
 /**
