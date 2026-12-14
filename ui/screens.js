@@ -5,7 +5,7 @@ import {
   MAP_ZONES,
   WEAPONS
 } from '../scripts/constants.js';
-import { gameState } from '../scripts/gameState.js';
+import { gameState, requestLandscapeFullscreen } from '../scripts/gameState.js';
 import { audioManager } from '../scripts/audio.js';
 import { netClient } from '../scripts/netClient.js';
 
@@ -74,6 +74,7 @@ export class ScreensUI {
                 )
                 .join('')}
             </nav>
+            <button id="btn-lobby-fullscreen" class="icon-btn" title="Fullscreen Landscape">⛶</button>
             <button id="btn-lobby-settings" class="icon-btn" title="Settings & Lite Mode">⚙</button>
           </div>
         </header>
@@ -126,6 +127,11 @@ export class ScreensUI {
       });
     });
 
+    document.getElementById('btn-lobby-fullscreen').addEventListener('click', () => {
+      audioManager.unlock();
+      requestLandscapeFullscreen();
+    });
+
     document.getElementById('btn-lobby-settings').addEventListener('click', () => {
       audioManager.unlock();
       gameState.settingsOpen = true;
@@ -136,6 +142,9 @@ export class ScreensUI {
     if (playBtn) {
       playBtn.addEventListener('click', () => {
         audioManager.unlock();
+        if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+          requestLandscapeFullscreen();
+        }
         this._startMatchmaking();
       });
     }

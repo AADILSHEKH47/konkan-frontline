@@ -19,7 +19,22 @@ function loadSavedQuality() {
     const q = localStorage.getItem('kf_quality');
     if (q === 'lite' || q === 'balanced' || q === 'high') return q;
   } catch {}
-  return 'balanced';
+  const isTouch =
+    typeof window !== 'undefined' &&
+    (('ontouchstart' in window) || navigator.maxTouchPoints > 0 || window.innerWidth < 960);
+  return isTouch ? 'lite' : 'balanced';
+}
+
+export async function requestLandscapeFullscreen() {
+  try {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      await el.requestFullscreen();
+    }
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch {}
 }
 
 /**

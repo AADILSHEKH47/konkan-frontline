@@ -4,7 +4,7 @@ import {
   MAP_ZONES,
   MAIN_ROADS
 } from '../scripts/constants.js';
-import { gameState } from '../scripts/gameState.js';
+import { gameState, requestLandscapeFullscreen } from '../scripts/gameState.js';
 import { audioManager } from '../scripts/audio.js';
 
 export class HudUI {
@@ -69,9 +69,18 @@ export class HudUI {
             <div class="stat-pill"><span class="lbl">ALIVE</span><strong id="hud-alive">11</strong></div>
             <div class="stat-pill"><span class="lbl">KILLS</span><strong id="hud-kills">0</strong></div>
           </div>
-          <button id="btn-hud-settings" class="icon-btn" title="Settings">⚙</button>
+          <div class="hud-icon-row">
+            <button id="btn-hud-fullscreen" class="icon-btn" title="Fullscreen Landscape">⛶</button>
+            <button id="btn-hud-settings" class="icon-btn" title="Settings">⚙</button>
+          </div>
           <div id="kill-feed" class="kill-feed"></div>
         </div>
+      </div>
+
+      <!-- Mobile Portrait Rotate Helper -->
+      <div id="rotate-hint" class="rotate-hint">
+        <span>📱 Phone Aado (Landscape) Rakhi ne Ramo!</span>
+        <button id="btn-rotate-fs" class="sec-btn sm-btn">⛶ FULLSCREEN</button>
       </div>
 
       <!-- Center Crosshair + Hitmarker + Healing Bar + Pickup Prompt -->
@@ -230,21 +239,41 @@ export class HudUI {
     });
     joyZone.addEventListener('pointercancel', resetJoy);
 
-    // Fire button (hold / tap)
+    // Fire button (hold / tap + drag-to-aim like Free Fire)
     const fireBtn = document.getElementById('btn-fire');
+    let firePointerId = null;
+    let fireLastX = 0;
+    let fireLastY = 0;
+
     fireBtn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       audioManager.unlock();
+      firePointerId = e.pointerId;
+      fireLastX = e.clientX;
+      fireLastY = e.clientY;
+      fireBtn.setPointerCapture?.(e.pointerId);
       input.fireHeld = true;
       input.fireJustPressed = true;
     });
+    fireBtn.addEventListener('pointermove', (e) => {
+      if (e.pointerId === firePointerId && input.fireHeld) {
+        const dx = e.clientX - fireLastX;
+        const dy = e.clientY - fireLastY;
+        fireLastX = e.clientX;
+        fireLastY = e.clientY;
+        input.lookDeltaX += dx * 1.45;
+        input.lookDeltaY += dy * 1.45;
+      }
+    });
     const endFire = (e) => {
       e.stopPropagation();
-      input.fireHeld = false;
+      if (e.pointerId === firePointerId || firePointerId === null) {
+        firePointerId = null;
+        input.fireHeld = false;
+      }
     };
     fireBtn.addEventListener('pointerup', endFire);
     fireBtn.addEventListener('pointercancel', endFire);
-    fireBtn.addEventListener('pointerleave', endFire);
 
     const bindTap = (id, fn) => {
       const el = document.getElementById(id);
@@ -267,6 +296,8 @@ export class HudUI {
     bindTap('btn-plate', () => (input.armorPlateQueued = true));
     bindTap('btn-grenade', () => (input.grenadeQueued = true));
     bindTap('btn-ability', () => (input.abilityQueued = true));
+    bindTap('btn-hud-fullscreen', () => requestLandscapeFullscreen());
+    bindTap('btn-rotate-fs', () => requestLandscapeFullscreen());
     bindTap('btn-hud-settings', () => {
       if (document.pointerLockElement) document.exitPointerLock?.();
       gameState.settingsOpen = true;
