@@ -683,7 +683,7 @@ export class PlayerController {
             this.onHitRemotePlayer(chosen.player.id, dmg, isHeadshot, def.name);
           }
         }
-        if (this.onImpactBurst) this.onImpactBurst(endPoint, isHeadshot ? 0xff4d4d : 0xffd166, 0.55);
+        if (this.onImpactBurst) this.onImpactBurst(endPoint, isHeadshot ? 0xff2222 : 0xff5a4e, isHeadshot ? 0.72 : 0.52);
         if (this.onDamageNumber) this.onDamageNumber(endPoint, dmg, isHeadshot);
       } else {
         endPoint = ray.origin.clone().addScaledVector(ray.dir, maxCheckDist);

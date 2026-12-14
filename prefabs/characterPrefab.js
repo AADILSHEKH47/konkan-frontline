@@ -211,15 +211,19 @@ export function createCharacterMesh({
   let weaponMesh = createWeaponMesh(weaponId);
   weaponSocket.add(weaponMesh);
 
-  // Muzzle flash sphere
+  // Muzzle flash attached dynamically to weapon's muzzle tip
   const flashMat = new THREE.MeshBasicMaterial({
     color: 0xffd166,
     transparent: true,
     opacity: 0
   });
-  const muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), flashMat);
-  muzzleFlash.position.set(0, 0.05, 0.72);
-  weaponSocket.add(muzzleFlash);
+  const muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), flashMat);
+  const attachMuzzleFlash = () => {
+    const m = weaponMesh.getObjectByName('muzzle');
+    if (m) m.add(muzzleFlash);
+    else weaponSocket.add(muzzleFlash);
+  };
+  attachMuzzleFlash();
 
   // Parachute canopy (shown during initial sky-drop)
   const chuteGroup = new THREE.Group();
@@ -257,6 +261,7 @@ export function createCharacterMesh({
       weaponSocket.remove(weaponMesh);
       weaponMesh = createWeaponMesh(newWeaponId);
       weaponSocket.add(weaponMesh);
+      attachMuzzleFlash();
     },
     setParachute(visible) {
       chuteGroup.visible = !!visible;

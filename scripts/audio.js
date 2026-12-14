@@ -52,8 +52,8 @@ class AudioManager {
     filter.Q.value = weaponId === 'gada' ? 0.6 : 1.1;
 
     const gain = this.ctx.createGain();
-    const dur = weaponId === 'gada' ? 0.22 : weaponId === 'trishul' ? 0.28 : 0.12;
-    gain.gain.setValueAtTime(volume, now);
+    const dur = weaponId === 'gada' ? 0.25 : weaponId === 'trishul' ? 0.34 : 0.14;
+    gain.gain.setValueAtTime(volume * 1.15, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     src.connect(filter);
@@ -62,18 +62,18 @@ class AudioManager {
     src.start(now);
     src.stop(now + dur);
 
-    // Low punch oscillator
+    // Deep sub-bass punch oscillator (GTA-style heavy gun thump)
     const osc = this.ctx.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(weaponId === 'trishul' ? 140 : 185, now);
-    osc.frequency.exponentialRampToValueAtTime(38, now + 0.09);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(weaponId === 'trishul' ? 120 : weaponId === 'gada' ? 145 : 175, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.12);
     const oscGain = this.ctx.createGain();
-    oscGain.gain.setValueAtTime(volume * 0.65, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    oscGain.gain.setValueAtTime(volume * 0.8, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
     osc.connect(oscGain);
     oscGain.connect(this.ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.1);
+    osc.stop(now + 0.13);
   }
 
   playFootstep() {
