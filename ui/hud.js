@@ -77,12 +77,6 @@ export class HudUI {
         </div>
       </div>
 
-      <!-- Mobile Portrait Rotate Helper -->
-      <div id="rotate-hint" class="rotate-hint">
-        <span>📱 Phone Aado (Landscape) Rakhi ne Ramo!</span>
-        <button id="btn-rotate-fs" class="sec-btn sm-btn">⛶ FULLSCREEN</button>
-      </div>
-
       <!-- Center Crosshair + Hitmarker + Healing Bar + Pickup Prompt -->
       <div id="crosshair" class="crosshair">
         <span class="ch-line ch-t"></span>
@@ -297,7 +291,6 @@ export class HudUI {
     bindTap('btn-grenade', () => (input.grenadeQueued = true));
     bindTap('btn-ability', () => (input.abilityQueued = true));
     bindTap('btn-hud-fullscreen', () => requestLandscapeFullscreen());
-    bindTap('btn-rotate-fs', () => requestLandscapeFullscreen());
     bindTap('btn-hud-settings', () => {
       if (document.pointerLockElement) document.exitPointerLock?.();
       gameState.settingsOpen = true;

@@ -7,7 +7,10 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0d131a" />
-    <title>KONKAN FRONTLINE — Tactical Battle Royale Prototype</title>
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>KONKAN FRONTLINE — Tactical Battle Royale</title>
     <link rel="stylesheet" href="/ui/styles.css" />
   </head>
   <body>
@@ -23,6 +26,15 @@
 
       <!-- UI Screens (Lobby, Matchmaking, Settings, Results) -->
       <div id="screen-root"></div>
+
+      <!-- Landscape-Only Mobile Orientation Lock -->
+      <div id="portrait-lock" class="portrait-lock">
+        <div class="rotate-phone-anim">📱</div>
+        <h2>ROTATE YOUR PHONE</h2>
+        <p>Aa game fakt <strong>Aada Mobile (Landscape)</strong> ma j ramay chhe.</p>
+        <p class="pl-sub">Please turn your phone sideways to play.</p>
+        <button id="btn-force-landscape" class="play-btn">⛶ LANDSCAPE FULLSCREEN</button>
+      </div>
     </div>
 
     <script type="module" src="/scripts/main.js"></script>

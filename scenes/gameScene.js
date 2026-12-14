@@ -547,7 +547,8 @@ export class GameScene {
       this.fpsTimer = 0;
     }
 
-    if (gameState.screen === 'PLAYING' && !gameState.settingsOpen) {
+    const isPortraitMobile = window.innerWidth <= 680 && window.innerHeight > window.innerWidth;
+    if (gameState.screen === 'PLAYING' && !gameState.settingsOpen && !isPortraitMobile) {
       gameState.matchTime += dt;
       if (gameState.banner) {
         gameState.banner.ttl -= dt;

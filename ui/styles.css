@@ -1290,26 +1290,48 @@ body,
   gap: 6px;
 }
 
-.rotate-hint {
+.portrait-lock {
   display: none;
-  pointer-events: auto;
   position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 18;
-  background: rgba(11, 17, 24, 0.92);
-  border: 1px solid var(--accent);
-  border-radius: 14px;
-  padding: 12px 16px;
+  inset: 0;
+  z-index: 9999;
+  background: radial-gradient(circle at center, #142230 0%, #080d12 100%);
+  padding: 24px;
   text-align: center;
   flex-direction: column;
+  justify-content: center;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 800;
+  gap: 12px;
+}
+
+.rotate-phone-anim {
+  font-size: 56px;
+  display: inline-block;
+  animation: rotatePhone 2.2s ease-in-out infinite;
+}
+
+@keyframes rotatePhone {
+  0%, 20% { transform: rotate(0deg); }
+  50%, 80% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.portrait-lock h2 {
+  font-size: 22px;
+  letter-spacing: 1.5px;
   color: var(--accent-bright);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+}
+
+.portrait-lock p {
+  font-size: 14px;
+  color: var(--text);
+  max-width: 300px;
+}
+
+.portrait-lock .pl-sub {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
 }
 
 #minimap-canvas {
@@ -1330,28 +1352,10 @@ textarea {
   overflow-y: auto;
 }
 
-/* ===== MOBILE PORTRAIT: SHOW ROTATE TIP & CLEAN STACKING ===== */
+/* ===== MOBILE PORTRAIT: STRICT LANDSCAPE-ONLY LOCK ===== */
 @media (max-width: 680px) and (orientation: portrait) {
-  .rotate-hint {
+  .portrait-lock {
     display: flex;
-  }
-  .screen {
-    padding: 10px 12px;
-  }
-  .lobby-tabs {
-    max-width: 100%;
-    overflow-x: auto;
-  }
-  .hud-bottom {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .minimap-wrap {
-    width: 108px;
-  }
-  .compass-wrap {
-    padding: 3px 8px;
-    font-size: 10px;
   }
 }
 

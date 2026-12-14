@@ -1,7 +1,14 @@
 import { GameScene } from '../scenes/gameScene.js';
-import { gameState } from './gameState.js';
+import { gameState, requestLandscapeFullscreen } from './gameState.js';
 import { HudUI } from '../ui/hud.js';
 import { ScreensUI } from '../ui/screens.js';
+
+const forceLandscapeBtn = document.getElementById('btn-force-landscape');
+if (forceLandscapeBtn) {
+  forceLandscapeBtn.addEventListener('click', () => {
+    requestLandscapeFullscreen();
+  });
+}
 
 const container = document.getElementById('game-container');
 const hudRoot = document.getElementById('hud-root');

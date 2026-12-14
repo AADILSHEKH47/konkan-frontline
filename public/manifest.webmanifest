@@ -1,0 +1,10 @@
+{
+  "name": "KONKAN FRONTLINE",
+  "short_name": "Konkan Frontline",
+  "description": "Online Multiplayer Tactical Battle Royale",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0d131a",
+  "theme_color": "#0d131a"
+}
