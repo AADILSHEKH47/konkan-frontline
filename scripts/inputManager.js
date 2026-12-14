@@ -30,6 +30,7 @@ export class InputManager {
     this.abilityQueued = false;
     this.interactQueued = false;
     this.grenadeQueued = false;
+    this.glooQueued = false;
 
     // Touch look tracking on right side of screen
     this.lookTouchId = null;
@@ -55,6 +56,7 @@ export class InputManager {
       if (e.code === 'KeyE') this.abilityQueued = true;
       if (e.code === 'KeyF') this.interactQueued = true;
       if (e.code === 'KeyT' || e.code === 'Digit5') this.grenadeQueued = true;
+      if (e.code === 'KeyX' || e.code === 'Digit6') this.glooQueued = true;
       if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
         this.switchWeaponQueued = e.code;
       }
@@ -213,5 +215,6 @@ export class InputManager {
     this.abilityQueued = false;
     this.interactQueued = false;
     this.grenadeQueued = false;
+    this.glooQueued = false;
   }
 }

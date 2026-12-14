@@ -1285,6 +1285,33 @@ body,
   color: #ff6b6b;
 }
 
+.med-btn.gloo strong {
+  color: #5eead4;
+}
+
+.bar-fill.ep {
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+}
+
+.ep-tag {
+  color: #fde047 !important;
+}
+
+.booyah-title {
+  font-size: 42px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  background: linear-gradient(135deg, #fde047, #f97316);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 12px rgba(249, 115, 22, 0.45));
+}
+
+.lobby-screen {
+  background: linear-gradient(125deg, rgba(9, 15, 22, 0.78) 0%, rgba(14, 24, 34, 0.25) 55%, rgba(9, 15, 22, 0.72) 100%);
+  backdrop-filter: blur(2px);
+}
+
 .hud-icon-row {
   display: flex;
   gap: 6px;

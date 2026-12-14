@@ -50,6 +50,7 @@ export class GameScene {
     this.tracers = [];
     this.impacts = [];
     this.grenades = [];
+    this.glooWalls = [];
     this.damageLayer = document.getElementById('damage-layer');
 
     this._buildSafeZoneWall();
@@ -67,6 +68,8 @@ export class GameScene {
         this.impacts.push(spawnImpactBurst(this.scene, pos, color, scale));
       },
       onThrowGrenade: (startPos, vel) => this._spawnGrenade(startPos, vel),
+      onDeployGlooWall: (pos, yaw) => this._deployGlooWall(pos, yaw),
+      getExtraColliders: () => this.glooWalls.map((g) => g.box),
       onShootEvent: (muzzlePos, endPos, weaponId) => {
         if (gameState.mode === 'ONLINE' && netClient.ws?.readyState === 1) {
           netClient.send({
@@ -98,6 +101,8 @@ export class GameScene {
     gameState.subscribe((_, ev) => {
       if (ev === 'quality') {
         this.applyQualityPreset(gameState.settings.quality);
+      } else if (ev === 'character' && gameState.screen !== 'PLAYING') {
+        this.player._buildRig();
       }
     });
 
@@ -127,6 +132,42 @@ export class GameScene {
     this.zoneWall.scale.set(380, 1, 380);
     this.zoneWall.visible = false;
     this.scene.add(this.zoneWall);
+  }
+
+  _deployGlooWall(pos, yaw) {
+    const geom = new THREE.BoxGeometry(3.8, 2.3, 0.36);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x5eead4,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.45,
+      transparent: true,
+      opacity: 0.86,
+      roughness: 0.2
+    });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.position.set(pos.x, pos.y + 1.15, pos.z);
+    mesh.rotation.y = yaw;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.scene.add(mesh);
+    const box = new THREE.Box3().setFromObject(mesh);
+    this.glooWalls.push({ mesh, geom, mat, box, ttl: 20 });
+  }
+
+  _updateGlooWalls(dt) {
+    for (let i = this.glooWalls.length - 1; i >= 0; i--) {
+      const g = this.glooWalls[i];
+      g.ttl -= dt;
+      if (g.ttl < 3) {
+        g.mat.opacity = Math.max(0.1, (g.ttl / 3) * 0.86);
+      }
+      if (g.ttl <= 0) {
+        this.scene.remove(g.mesh);
+        g.geom.dispose();
+        g.mat.dispose();
+        this.glooWalls.splice(i, 1);
+      }
+    }
   }
 
   _spawnGrenade(startPos, vel) {
@@ -407,6 +448,12 @@ export class GameScene {
       g.mat.dispose();
     }
     this.grenades = [];
+    for (const gw of this.glooWalls) {
+      this.scene.remove(gw.mesh);
+      gw.geom.dispose();
+      gw.mat.dispose();
+    }
+    this.glooWalls = [];
   }
 
   startMatch() {
@@ -421,10 +468,10 @@ export class GameScene {
     gameState.aliveCount = this.botManager.getAliveCount() + 1;
     gameState.totalPlayers = gameState.aliveCount;
     gameState.banner = {
-      title: 'DROP IN: KONKAN SECTOR',
-      sub: 'ELIMINATE ALL RIVALS & STAY IN SAFE ZONE',
-      color: '#48c774',
-      ttl: 2.5
+      title: 'PARACHUTE DROP!',
+      sub: 'GLIDE WITH JOYSTICK / WASD • SHIFT TO DIVE FAST',
+      color: '#38bdf8',
+      ttl: 3.2
     };
     gameState.emit('screen');
     gameState.emit('hud');
@@ -563,6 +610,7 @@ export class GameScene {
       this.botManager.update(dt, this.player, this.tracers);
       this.lootManager.update(dt, this.player.position, this.input.interactQueued);
       this._updateGrenades(dt);
+      this._updateGlooWalls(dt);
       this._updateSafeZone(dt);
 
       if (gameState.mode === 'ONLINE') {
@@ -589,11 +637,22 @@ export class GameScene {
       this.input.clearFrameQueues();
     } else {
       this.zoneWall.visible = false;
-      this.lobbyAngle += dt * 0.14;
-      const cx = 60 + Math.cos(this.lobbyAngle) * 85;
-      const cz = -60 + Math.sin(this.lobbyAngle) * 85;
-      this.camera.position.set(cx, 32, cz);
-      this.camera.lookAt(60, 4, -60);
+      this.lobbyAngle += dt * 0.35;
+      if (this.player?.rig) {
+        this.player.rig.setParachute(false);
+        this.player.rig.root.visible = true;
+        this.player.rig.root.position.set(60, 2.4, -55);
+        this.player.rig.root.rotation.set(0, Math.sin(this.lobbyAngle * 0.6) * 0.35, 0);
+        this.player.rig.updatePose(dt, { speed: 0, stance: 'stand', aimPitch: 0.05, isMoving: false });
+      }
+      if (Math.abs(this.camera.fov - 56) > 0.2) {
+        this.camera.fov = 56;
+        this.camera.updateProjectionMatrix();
+      }
+      const cx = 60 + Math.sin(this.lobbyAngle * 0.4) * 1.4;
+      const cz = -50.6;
+      this.camera.position.set(cx, 4.1, cz);
+      this.camera.lookAt(60, 3.65, -55);
     }
 
     this.renderer.render(this.scene, this.camera);

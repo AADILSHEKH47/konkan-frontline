@@ -76,10 +76,6 @@ class GameState {
   }
 
   resetMatchStats() {
-    this.hp = 100;
-    this.maxHp = 100;
-    this.armor = 50;
-    this.maxArmor = 100;
     this.stance = 'stand'; // stand | crouch | prone
     this.scoped = false;
     this.scopeIds = {
@@ -93,11 +89,19 @@ class GameState {
     this.reloading = false;
     this.reloadProgress = 0;
 
-    // Medical consumables & throwables
+    // Medical consumables & throwables & Free Fire Gloo/EP
+    this.hp = 100;
+    this.maxHp = 100;
+    this.ep = 30;
+    this.maxEp = 100;
+    this.armor = 50;
+    this.maxArmor = 100;
     this.medkits = 2;
     this.bandages = 3;
     this.armorPlates = 1;
     this.grenades = 2;
+    this.glooWalls = 2;
+    this.parachuting = false;
     this.healing = null; // { id, name, duration, remaining, progress }
 
     // Movement & combat feel

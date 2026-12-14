@@ -130,6 +130,11 @@ export class HudUI {
                 <span class="med-lbl">GRN</span>
                 <strong id="cnt-grenade">2</strong>
               </button>
+              <button id="btn-gloo" class="med-btn gloo" title="Deploy Gloo Wall (X / 6)">
+                <span class="med-ico">🧱</span>
+                <span class="med-lbl">GLOO</span>
+                <strong id="cnt-gloo">2</strong>
+              </button>
               <button id="btn-ability" class="med-btn ability" title="Character Ability (E)">
                 <span class="med-ico">⚡</span>
                 <span class="med-lbl" id="ability-lbl">READY</span>
@@ -145,6 +150,11 @@ export class HudUI {
                 <span class="bar-tag">ARM</span>
                 <div class="bar-track"><div id="armor-fill" class="bar-fill armor"></div></div>
                 <span id="armor-val" class="bar-num">50</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-tag ep-tag">EP</span>
+                <div class="bar-track"><div id="ep-fill" class="bar-fill ep"></div></div>
+                <span id="ep-val" class="bar-num">30</span>
               </div>
               <div class="bar-row">
                 <span class="bar-tag">HP</span>
@@ -180,7 +190,7 @@ export class HudUI {
       </div>
 
       <div class="pc-hint">
-        WASD Move • Shift Sprint • LMB Fire • RMB Scope • V Zoom • T Grenade • H Medkit • B Bandage • G Armor • E Ability • R Reload
+        WASD Move • Shift Sprint • LMB Fire • RMB Scope • V Zoom • X Gloo Wall • T Grenade • H Medkit • G Armor • E Ability
       </div>
     `;
 
@@ -289,6 +299,7 @@ export class HudUI {
     bindTap('btn-bandage', () => (input.healBandageQueued = true));
     bindTap('btn-plate', () => (input.armorPlateQueued = true));
     bindTap('btn-grenade', () => (input.grenadeQueued = true));
+    bindTap('btn-gloo', () => (input.glooQueued = true));
     bindTap('btn-ability', () => (input.abilityQueued = true));
     bindTap('btn-hud-fullscreen', () => requestLandscapeFullscreen());
     bindTap('btn-hud-settings', () => {
@@ -326,9 +337,12 @@ export class HudUI {
     document.getElementById('zone-badge').textContent = `${gameState.currentGrid} • ${gameState.currentZoneName}`;
 
     const hpPct = Math.max(0, Math.min(100, (gameState.hp / gameState.maxHp) * 100));
+    const epPct = Math.max(0, Math.min(100, (gameState.ep / gameState.maxEp) * 100));
     const armPct = Math.max(0, Math.min(100, (gameState.armor / gameState.maxArmor) * 100));
     document.getElementById('hp-fill').style.width = `${hpPct}%`;
     document.getElementById('hp-val').textContent = `${gameState.hp}`;
+    document.getElementById('ep-fill').style.width = `${epPct}%`;
+    document.getElementById('ep-val').textContent = `${gameState.ep}`;
     document.getElementById('armor-fill').style.width = `${armPct}%`;
     document.getElementById('armor-val').textContent = `${gameState.armor}`;
 
@@ -341,9 +355,12 @@ export class HudUI {
     document.getElementById('cnt-bandage').textContent = `${gameState.bandages}`;
     document.getElementById('cnt-plate').textContent = `${gameState.armorPlates}`;
     document.getElementById('cnt-grenade').textContent = `${gameState.grenades}`;
+    document.getElementById('cnt-gloo').textContent = `${gameState.glooWalls}`;
 
     const grnBtn = document.getElementById('btn-grenade');
     if (grnBtn) grnBtn.classList.toggle('disabled', gameState.grenades <= 0);
+    const glooBtn = document.getElementById('btn-gloo');
+    if (glooBtn) glooBtn.classList.toggle('disabled', gameState.glooWalls <= 0);
 
     const bannerEl = document.getElementById('kill-banner');
     if (bannerEl) {

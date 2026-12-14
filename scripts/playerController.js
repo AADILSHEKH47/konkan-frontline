@@ -23,7 +23,9 @@ export class PlayerController {
     onShootEvent,
     onHitRemotePlayer,
     onImpactBurst,
-    onThrowGrenade
+    onThrowGrenade,
+    onDeployGlooWall,
+    getExtraColliders
   }) {
     this.scene = scene;
     this.camera = camera;
@@ -37,7 +39,11 @@ export class PlayerController {
     this.onHitRemotePlayer = onHitRemotePlayer;
     this.onImpactBurst = onImpactBurst;
     this.onThrowGrenade = onThrowGrenade;
+    this.onDeployGlooWall = onDeployGlooWall;
+    this.getExtraColliders = getExtraColliders;
     this.shakeAmount = 0;
+    this.epAccum = 0;
+    this.parachuting = false;
 
     this.position = new THREE.Vector3(60, 3, 28);
     this.velocityY = 0;
@@ -82,24 +88,28 @@ export class PlayerController {
     this.scene.add(this.rig.root);
   }
 
-  reset(spawnX = 60, spawnZ = 28) {
+  reset(spawnX = 60, spawnZ = 28, startInSky = true) {
     this._buildRig();
-    const y = this.mapScene.getHeightAt(spawnX, spawnZ);
-    this.position.set(spawnX, y, spawnZ);
+    const groundY = this.mapScene.getHeightAt(spawnX, spawnZ);
+    this.parachuting = !!startInSky;
+    gameState.parachuting = this.parachuting;
+    this.position.set(spawnX, startInSky ? groundY + 56 : groundY, spawnZ);
     this.velocityY = 0;
     this.velX = 0;
     this.velZ = 0;
-    this.grounded = true;
+    this.grounded = !startInSky;
     this.yaw = 0;
-    this.pitch = 0.05;
+    this.pitch = startInSky ? 0.28 : 0.05;
     this.fireCooldown = 0;
     this.reloadTimer = 0;
     this.recoilPitch = 0;
     this.alive = true;
+    this.epAccum = 0;
     this.smoothPivotHeight = 1.62;
     this.smoothShoulder = 0.62;
-    this.smoothCamDist = 3.9;
+    this.smoothCamDist = startInSky ? 5.8 : 3.9;
     this.cameraInitialized = false;
+    this.rig.setParachute(this.parachuting);
     this.rig.root.visible = true;
     this.rig.root.position.copy(this.position);
   }
@@ -196,12 +206,14 @@ export class PlayerController {
     if (!this.alive) return;
 
     this._updateTimers(dt);
-    this._handleLook(dt);
+    this._handleLook(dt, botManager, remoteManager);
     this._handleStanceAndSwitch();
     this._handleHealing(dt);
     this._handleMovement(dt);
     this._handleReload(dt);
-    this._handleShooting(dt, botManager, tracers, remoteManager);
+    if (!this.parachuting) {
+      this._handleShooting(dt, botManager, tracers, remoteManager);
+    }
     this._updateCamera(dt);
 
     // Update current zone & grid for HUD
@@ -231,12 +243,29 @@ export class PlayerController {
     if (gameState.surgeActiveTimer > 0) {
       gameState.surgeActiveTimer = Math.max(0, gameState.surgeActiveTimer - dt);
     }
+
+    // Free Fire EP -> HP auto-regeneration when HP < Max HP
+    if (gameState.hp > 0 && gameState.hp < gameState.maxHp && gameState.ep > 0) {
+      this.epAccum += dt * 4.5;
+      if (this.epAccum >= 1) {
+        const healAmt = Math.min(Math.floor(this.epAccum), gameState.ep, gameState.maxHp - gameState.hp);
+        if (healAmt > 0) {
+          this.epAccum -= healAmt;
+          gameState.ep -= healAmt;
+          gameState.hp += healAmt;
+          changed = true;
+        }
+      }
+    } else {
+      this.epAccum = 0;
+    }
+
     if (changed && Math.floor((gameState.abilityCooldown + dt) * 2) !== Math.floor(gameState.abilityCooldown * 2)) {
       gameState.emit('hud');
     }
   }
 
-  _handleLook(dt) {
+  _handleLook(dt, botManager, remoteManager) {
     const { dx, dy } = this.input.consumeLookDelta();
     const scopePreset = gameState.activeScopePreset;
     const scopeMult = gameState.scoped ? scopePreset.sensMult : 1.0;
@@ -244,8 +273,53 @@ export class PlayerController {
     this.yaw -= dx * sens;
     this.pitch = THREE.MathUtils.clamp(this.pitch + dy * sens, -0.78, 1.05);
 
+    // Free Fire style soft Aim-Assist when scoping or firing
+    if ((gameState.scoped || this.input.fireHeld) && !this.parachuting) {
+      this._applySoftAimAssist(dt, botManager, remoteManager);
+    }
+
     // Recover recoil smoothly
     this.recoilPitch = THREE.MathUtils.lerp(this.recoilPitch, 0, dampFactor(12, dt));
+  }
+
+  _applySoftAimAssist(dt, botManager, remoteManager) {
+    const camPos = this.camera.position;
+    const camDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    let bestTarget = null;
+    let bestDot = 0.992; // ~7.2 degree cone around crosshair
+
+    const checkEntity = (pos) => {
+      const targetPt = new THREE.Vector3(pos.x, pos.y + 1.25, pos.z);
+      const toTarget = targetPt.clone().sub(camPos);
+      const dist = toTarget.length();
+      if (dist < 2 || dist > 110) return;
+      toTarget.normalize();
+      const dot = camDir.dot(toTarget);
+      if (dot > bestDot) {
+        bestDot = dot;
+        bestTarget = targetPt;
+      }
+    };
+
+    if (botManager) {
+      for (const b of botManager.bots) {
+        if (b.alive) checkEntity(b.pos);
+      }
+    }
+    if (remoteManager) {
+      for (const rp of remoteManager.players.values()) {
+        if (rp.alive) checkEntity(rp.pos);
+      }
+    }
+
+    if (bestTarget) {
+      const dx = bestTarget.x - camPos.x;
+      const dz = bestTarget.z - camPos.z;
+      const desiredYaw = Math.atan2(-dx, -dz);
+      let diff = ((desiredYaw - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (diff < -Math.PI) diff += Math.PI * 2;
+      this.yaw += diff * Math.min(1, dt * 6.5);
+    }
   }
 
   _handleStanceAndSwitch() {
@@ -279,6 +353,9 @@ export class PlayerController {
     }
     if (this.input.grenadeQueued) {
       this._throwGrenade();
+    }
+    if (this.input.glooQueued) {
+      this._deployGlooWall();
     }
 
     const sw = this.input.switchWeaponQueued;
@@ -336,6 +413,43 @@ export class PlayerController {
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
 
+    if (this.parachuting) {
+      const glideSpeed = 14.5;
+      const forwardBoost = Math.max(0.25, move.y);
+      const targetVelX = (forwardX * forwardBoost + rightX * move.x) * glideSpeed;
+      const targetVelZ = (forwardZ * forwardBoost + rightZ * move.x) * glideSpeed;
+      const accel = dampFactor(8, dt);
+      this.velX = THREE.MathUtils.lerp(this.velX, targetVelX, accel);
+      this.velZ = THREE.MathUtils.lerp(this.velZ, targetVelZ, accel);
+
+      const groundY = moveWithCollisions(
+        this.position,
+        this.velX * dt,
+        this.velZ * dt,
+        this.radius,
+        1.85,
+        this.mapScene.colliders,
+        (x, z) => this.mapScene.getHeightAt(x, z)
+      );
+
+      const diveFast = this.input.isSprinting() || this.input.keys.has('Space');
+      this.position.y -= (diveFast ? 22 : 11.5) * dt;
+      if (this.position.y <= groundY) {
+        this.position.y = groundY;
+        this.velocityY = 0;
+        this.grounded = true;
+        this.parachuting = false;
+        gameState.parachuting = false;
+        this.rig.setParachute(false);
+        audioManager.playAbility();
+        gameState.emit('hud');
+      }
+      this.rig.root.position.copy(this.position);
+      this.rig.root.rotation.y = this.yaw + Math.PI;
+      this.rig.updatePose(dt, { speed: 0, stance: 'stand', aimPitch: this.pitch, isMoving: false });
+      return;
+    }
+
     const wantsSprint =
       this.input.isSprinting() &&
       move.y > 0.25 &&
@@ -369,6 +483,10 @@ export class PlayerController {
     this.velX = THREE.MathUtils.lerp(this.velX, targetVelX, accel);
     this.velZ = THREE.MathUtils.lerp(this.velZ, targetVelZ, accel);
 
+    const allColliders = this.getExtraColliders
+      ? this.mapScene.colliders.concat(this.getExtraColliders())
+      : this.mapScene.colliders;
+
     const charHeight = gameState.stance === 'prone' ? 0.65 : gameState.stance === 'crouch' ? 1.25 : 1.85;
     const groundY = moveWithCollisions(
       this.position,
@@ -376,7 +494,7 @@ export class PlayerController {
       this.velZ * dt,
       this.radius,
       charHeight,
-      this.mapScene.colliders,
+      allColliders,
       (x, z) => this.mapScene.getHeightAt(x, z)
     );
 
@@ -463,6 +581,10 @@ export class PlayerController {
     const def = gameState.activeWeaponDef;
     const slot = gameState.activeWeaponSlot;
 
+    const allColliders = this.getExtraColliders
+      ? this.mapScene.colliders.concat(this.getExtraColliders())
+      : this.mapScene.colliders;
+
     // Auto-fire check: raycast center crosshair against bots and online players
     let autoTrigger = false;
     if (gameState.settings.autoFire) {
@@ -477,7 +599,7 @@ export class PlayerController {
           : botTarget || remoteTarget;
 
       if (targetHit) {
-        const wallDist = raycastColliders(aimRay.origin, aimRay.dir, targetHit.dist, this.mapScene.colliders);
+        const wallDist = raycastColliders(aimRay.origin, aimRay.dir, targetHit.dist, allColliders);
         if (wallDist === null) autoTrigger = true;
       }
     }
@@ -514,7 +636,7 @@ export class PlayerController {
 
     for (let p = 0; p < def.pellets; p++) {
       const ray = this._getCameraAimRay(spread);
-      const wallDist = raycastColliders(ray.origin, ray.dir, def.range, this.mapScene.colliders);
+      const wallDist = raycastColliders(ray.origin, ray.dir, def.range, allColliders);
       const maxCheckDist = wallDist !== null ? wallDist : def.range;
 
       const botHit = botManager ? botManager.raycastBots(ray.origin, ray.dir, maxCheckDist) : null;
@@ -606,7 +728,7 @@ export class PlayerController {
     const targetPivotHeight =
       gameState.stance === 'prone' ? 0.6 : gameState.stance === 'crouch' ? 1.15 : 1.62;
     const targetShoulder = isSniperLens ? 0.0 : gameState.scoped ? 0.36 : 0.62;
-    const targetCamDist = isSniperLens ? 0.35 : gameState.scoped ? 1.75 : 3.9;
+    const targetCamDist = this.parachuting ? 5.6 : isSniperLens ? 0.35 : gameState.scoped ? 1.75 : 3.9;
 
     const camSmooth = dampFactor(16, dt);
     this.smoothPivotHeight = THREE.MathUtils.lerp(this.smoothPivotHeight, targetPivotHeight, camSmooth);
@@ -694,12 +816,27 @@ export class PlayerController {
   }
 
   _throwGrenade() {
-    if (!this.alive || gameState.grenades <= 0 || !this.onThrowGrenade) return;
+    if (!this.alive || this.parachuting || gameState.grenades <= 0 || !this.onThrowGrenade) return;
     gameState.grenades -= 1;
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     const startPos = this.position.clone().add(new THREE.Vector3(0, 1.55, 0)).addScaledVector(dir, 0.6);
     const velocity = dir.multiplyScalar(18).add(new THREE.Vector3(0, 6.2, 0));
     this.onThrowGrenade(startPos, velocity);
+    gameState.emit('hud');
+  }
+
+  _deployGlooWall() {
+    if (!this.alive || this.parachuting || gameState.glooWalls <= 0 || !this.onDeployGlooWall) return;
+    gameState.glooWalls -= 1;
+    const forwardX = -Math.sin(this.yaw);
+    const forwardZ = -Math.cos(this.yaw);
+    const wallPos = new THREE.Vector3(
+      this.position.x + forwardX * 2.8,
+      this.mapScene.getHeightAt(this.position.x + forwardX * 2.8, this.position.z + forwardZ * 2.8),
+      this.position.z + forwardZ * 2.8
+    );
+    this.onDeployGlooWall(wallPos, this.yaw);
+    audioManager.playAbility();
     gameState.emit('hud');
   }
 }

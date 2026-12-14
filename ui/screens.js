@@ -120,6 +120,7 @@ export class ScreensUI {
       card.addEventListener('click', () => {
         audioManager.unlock();
         gameState.selectedCharacterId = card.dataset.charId;
+        gameState.emit('character');
         if (gameState.online.roomCode) {
           netClient.send({ type: 'update_profile', charId: gameState.selectedCharacterId });
         }
@@ -479,8 +480,8 @@ export class ScreensUI {
     this.root.innerHTML = `
       <div class="screen center-screen">
         <div class="modal-card results-card ${gameState.victory ? 'victory' : 'defeat'}">
-          <span class="tag">${gameState.victory ? 'MISSION ACCOMPLISHED' : 'ELIMINATED'}</span>
-          <h1>${gameState.victory ? 'KONKAN VICTORY!' : 'DEFEAT'}</h1>
+          <span class="tag">${gameState.victory ? 'SURVIVOR #1 • KONKAN ROYALE' : 'ELIMINATED'}</span>
+          <h1 class="${gameState.victory ? 'booyah-title' : ''}">${gameState.victory ? 'BOOYAH!' : 'BETTER LUCK NEXT TIME'}</h1>
           <div class="results-grid">
             <div><span>RANK</span><strong>#${gameState.placement} / ${gameState.totalPlayers}</strong></div>
             <div><span>KILLS</span><strong>${gameState.kills}</strong></div>

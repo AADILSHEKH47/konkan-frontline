@@ -8,7 +8,9 @@ const LOOT_TYPES = {
   bandage: { label: 'Bandages (+22 HP)', color: 0xa8f5d2, iconColor: '#a8f5d2' },
   armorPlate: { label: 'Armor Plate (+45 ARM)', color: 0x38bdf8, iconColor: '#38bdf8' },
   ammo: { label: 'Ammo Pack', color: 0xffb347, iconColor: '#ffb347' },
-  grenade: { label: 'Frag Grenade (+1)', color: 0xff5a4e, iconColor: '#ff5a4e' }
+  grenade: { label: 'Frag Grenade (+1)', color: 0xff5a4e, iconColor: '#ff5a4e' },
+  gloo: { label: 'Gloo Wall (+2)', color: 0x5eead4, iconColor: '#5eead4' },
+  mushroom: { label: 'EP Mushroom (+50 EP)', color: 0xfacc15, iconColor: '#facc15' }
 };
 
 /**
@@ -39,18 +41,18 @@ export class LootManager {
     // Immediate tactical supplies near Central Bridge & nearby approaches
     const starterSpots = [
       { x: 56, z: 12, type: 'medkit' },
-      { x: 64, z: -14, type: 'armorPlate' },
-      { x: 52, z: -42, type: 'bandage' },
-      { x: 66, z: -78, type: 'ammo' }
+      { x: 64, z: -14, type: 'gloo' },
+      { x: 52, z: -42, type: 'mushroom' },
+      { x: 66, z: -78, type: 'armorPlate' }
     ];
     for (const s of starterSpots) {
       this.spawnLoot(s.x, s.z, s.type);
     }
 
-    // Distribute medical, grenade & ammo pickups across all 8 map zones
-    const types = ['medkit', 'bandage', 'armorPlate', 'ammo', 'grenade'];
+    // Distribute medical, gloo, mushroom, grenade & ammo pickups across all 8 map zones
+    const types = ['medkit', 'bandage', 'armorPlate', 'ammo', 'grenade', 'gloo', 'mushroom'];
     for (const zone of MAP_ZONES) {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 5; i++) {
         const angle = (i / 3) * Math.PI * 2 + Math.random() * 0.8;
         const dist = 14 + Math.random() * Math.min(48, zone.radius * 0.45);
         const x = zone.center.x + Math.cos(angle) * dist;
@@ -114,8 +116,8 @@ export class LootManager {
   }
 
   dropEliminationLoot(x, z) {
-    // Drop a medkit or armor plate + ammo/grenade where an enemy fell
-    const dropType = Math.random() < 0.5 ? 'medkit' : 'armorPlate';
+    // Drop a medkit or gloo wall + ammo/grenade where an enemy fell
+    const dropType = Math.random() < 0.45 ? 'medkit' : Math.random() < 0.6 ? 'gloo' : 'armorPlate';
     this.spawnLoot(x + (Math.random() - 0.5) * 1.4, z + (Math.random() - 0.5) * 1.4, dropType);
     this.spawnLoot(
       x + (Math.random() - 0.5) * 1.4,
@@ -133,6 +135,10 @@ export class LootManager {
       gameState.armorPlates += 1;
     } else if (item.type === 'grenade') {
       gameState.grenades += 1;
+    } else if (item.type === 'gloo') {
+      gameState.glooWalls += 2;
+    } else if (item.type === 'mushroom') {
+      gameState.ep = Math.min(gameState.maxEp, gameState.ep + 50);
     } else if (item.type === 'ammo') {
       for (const w of gameState.weapons) {
         if (w.id === 'trishul') w.reserve += 8;

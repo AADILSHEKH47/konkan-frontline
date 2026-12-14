@@ -120,6 +120,27 @@ export function createCharacterMesh({
   muzzleFlash.position.set(0, 0.05, 0.72);
   weaponSocket.add(muzzleFlash);
 
+  // Parachute canopy (shown during initial sky-drop)
+  const chuteGroup = new THREE.Group();
+  chuteGroup.position.set(0, 2.75, 0);
+  chuteGroup.visible = false;
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: primaryColor,
+    roughness: 0.45,
+    side: THREE.DoubleSide
+  });
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(1.55, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48), canopyMat);
+  canopy.position.y = 0.25;
+  chuteGroup.add(canopy);
+  const cordMat = new THREE.MeshBasicMaterial({ color: 0xdddddd });
+  for (const cx of [-0.9, 0.9]) {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.5, 4), cordMat);
+    cord.position.set(cx * 0.55, -0.45, 0);
+    cord.rotation.z = cx > 0 ? -0.36 : 0.36;
+    chuteGroup.add(cord);
+  }
+  root.add(chuteGroup);
+
   let hitFlashTimer = 0;
   let flashTimer = 0;
   let walkPhase = 0;
@@ -133,6 +154,9 @@ export function createCharacterMesh({
       weaponSocket.remove(weaponMesh);
       weaponMesh = createWeaponMesh(newWeaponId);
       weaponSocket.add(weaponMesh);
+    },
+    setParachute(visible) {
+      chuteGroup.visible = !!visible;
     },
     triggerMuzzleFlash() {
       flashTimer = 0.055;
